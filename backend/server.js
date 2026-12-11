@@ -1,4 +1,5 @@
 import { once } from 'node:events'
+import { access } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import mongoose from 'mongoose'
@@ -9,11 +10,20 @@ const env = process.env
 const port = Number(env.PORT || 4000)
 try {
   requireWorkspaceDatabase(env)
+  const frontendDirectory = env.FRONTEND_DIR && resolve(env.FRONTEND_DIR)
+  if (frontendDirectory) {
+    try {
+      await access(resolve(frontendDirectory, 'index.html'))
+    } catch {
+      throw new Error('Build the frontend and set FRONTEND_DIR to the directory containing its index.html')
+    }
+  }
   const app = createApp({
     secret: env.JWT_SECRET,
-    origins: (env.CLIENT_ORIGINS || 'http://localhost:5173').split(',').map(x => x.trim()),
+    origins: (env.CLIENT_ORIGINS ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173'))
+      .split(',').map(x => x.trim()).filter(Boolean),
     trustProxy: Number(env.TRUST_PROXY || 0),
-    frontendDirectory: env.FRONTEND_DIR && resolve(env.FRONTEND_DIR)
+    frontendDirectory
   })
   await connect()
   const server = createServer(app)

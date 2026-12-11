@@ -1,4 +1,6 @@
-# Atlas, Render and Vercel
+# Deploy TFI Portal to Render and MongoDB Atlas
+
+The repository includes a [Render Blueprint](render.yaml) that builds the React frontend and serves it with the Express API from one HTTPS URL. It uses the Render Free plan. The split Render and Vercel setup is available below for existing deployments.
 
 ## 1. MongoDB Atlas Free cluster
 
@@ -15,7 +17,18 @@ See [Atlas Free limits](https://www.mongodb.com/docs/atlas/reference/free-shared
 2. Run `npm ci` and `npm run seed` in `backend/` once. Use a strong generated password and share it through your organization's approved credential channel. Use **Change password** after sign-in if the initial password was shared.
 3. Remove the bootstrap account values from the local environment file. The running Render service needs only the API environment below.
 
-## 3. Deploy the Express API to Render
+## 3. Deploy the full portal with the Blueprint
+
+1. In the Render dashboard, choose **New → Blueprint** and connect the GitHub repository and branch containing `render.yaml`. Select the workspace where the portal should run. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code)
+2. Enter `MONGODB_URI` as a secret and set `DB_NAME` to the same production database used for administrator setup. Render generates `JWT_SECRET` for the service. Keep the database URI and administrator password in private settings. [Render Blueprint environment variables](https://render.com/docs/blueprint-spec#setting-environment-variables)
+3. Allow the service's outbound addresses in Atlas. The service builds both packages from their lockfiles, serves the compiled frontend, and checks readiness at `/api/health`. [Render outbound IP ranges](https://render.com/docs/outbound-ip-addresses)
+4. After deployment, open the Render HTTPS URL. Check that `/api/health` returns `{"ok":true}`, then sign in using the account created under **Initialize the production administrator**.
+
+For a local production build, run `npm run install:deployment` from a fresh checkout, then run `npm run build`. Set `FRONTEND_DIR=../frontend/dist` and the workspace database settings in `backend/.env`, then run `npm start` from the root. Visit `http://localhost:4000`.
+
+## Alternative setup with separate frontend and API services
+
+### Deploy only the Express API to Render
 
 1. Push the source to your Git repository. Keep `.env` files and dependency directories out of Git.
 2. In Render, create a **Web Service**, connect the repository and choose **Node**. Set the root directory to `backend`, build command to `npm ci` and start command to `npm start`.
@@ -25,7 +38,7 @@ See [Atlas Free limits](https://www.mongodb.com/docs/atlas/reference/free-shared
 
 See [Deploy a Node Express App on Render](https://render.com/docs/deploy-node-express-app) and [Render environment variables](https://render.com/docs/configure-environment-variables).
 
-## 4. Deploy the React frontend to Vercel
+### Deploy the React frontend to Vercel
 
 1. Import the same repository into Vercel. Choose **Vite**, root directory `frontend`, install command `npm ci`, build command `npm run build`, and output directory `dist`.
 2. Add `VITE_API_URL=https://<service>.onrender.com` to the Production environment before building. This public value is embedded in the Vite bundle. Keep secrets in Render.

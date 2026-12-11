@@ -9,7 +9,7 @@ A React, Vite and Tailwind CSS frontend backed by Express and MongoDB. The porta
 - `frontend/` contains the trainer and admin interfaces, the TFI logo and the production build configuration.
 - `backend/` contains the Express API, MongoDB schemas, authentication, reporting, seeding and integration tests.
 - [API reference](API.md) lists routes, request fields and response formats.
-- [Atlas and deployment guide](DEPLOYMENT.md) covers MongoDB Atlas Free (M0), Render and Vercel.
+- [Deployment guide](DEPLOYMENT.md) covers MongoDB Atlas and the included [Render Blueprint](render.yaml).
 
 ## Run locally
 

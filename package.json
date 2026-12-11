@@ -1,0 +1,12 @@
+{
+  "name": "tfi-portal",
+  "private": true,
+  "engines": {
+    "node": "^22.13.0"
+  },
+  "scripts": {
+    "install:deployment": "npm --prefix backend ci --omit=dev && npm --prefix frontend ci --include=dev",
+    "build": "npm --prefix frontend run build",
+    "start": "npm --prefix backend start"
+  }
+}
