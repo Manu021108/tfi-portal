@@ -1,0 +1,94 @@
+# TFI – Trainer & Training Management Portal
+
+Techno Future India · **Learn Today, Lead Tomorrow**
+
+A React, Vite and Tailwind CSS frontend backed by Express and MongoDB. The portal tracks training delivery, attendance, reports and feedback for college programmes.
+
+## Project structure
+
+- `frontend/` contains the trainer and admin interfaces, the TFI logo and the production build configuration.
+- `backend/` contains the Express API, MongoDB schemas, authentication, reporting, seeding and integration tests.
+- [API reference](API.md) lists routes, request fields and response formats.
+- [Atlas and deployment guide](DEPLOYMENT.md) covers MongoDB Atlas Free (M0), Render and Vercel.
+
+## Run locally
+
+Use Node.js 22 LTS (22.12 or later) and npm. Start a local MongoDB instance on port 27017, or provision an Atlas database for local development using the deployment guide.
+
+1. Set up the backend.
+
+   ```sh
+   cd backend
+   npm ci
+   cp .env.example .env
+   node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+   ```
+
+   Enter the generated value as `JWT_SECRET` in `backend/.env`. The example uses `MONGODB_URI=mongodb://127.0.0.1:27017` and `DB_NAME=tfi_local`.
+
+2. Set `ADMIN_NAME`, `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters in `backend/.env`. Create the first administrator and run Express.
+
+   ```sh
+   npm run seed
+   npm start
+   ```
+
+3. In another terminal, start the frontend from the project root.
+
+   ```sh
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+
+   Open **http://localhost:5173**. Vite proxies local API calls to port 4000.
+
+## First workflow
+
+1. Sign in as an admin and create a college, department and batch. Add a trainer, assign them to a programme and create its day-wise syllabus.
+2. Sign in as that trainer. Open **Attendance** and select **Check in**.
+3. Open **Day-wise syllabus**, select **Record topics taught** for an assigned day, and save the daily report. Reports open on the scheduled day. Submit any training feedback under **Feedback**, then select **Check out** under **Attendance** when you finish.
+4. Sign back in as admin to review **Attendance**, **Syllabus progress**, **Daily reports** and **Feedback**. Open **College summaries** for DPR figures, or export filtered data from the monitoring screens.
+
+## Attendance and reporting rules
+
+- Trainers can check in and check out once per IST date. The server records both times. Daily totals include any historical shifts recorded before the once-per-day rule.
+- Trainers can check out on the day they checked in. Earlier incomplete shifts remain available for correction and contribute zero minutes until corrected. Signing out of the portal leaves the attendance shift open.
+- A trainer proposes corrected login and logout times with a reason. An admin approves or rejects the request. Approval changes the effective times and duration while preserving the server-recorded timestamps. The latest decision and note are visible alongside the request. A rejected request can be resubmitted.
+- Attendance belongs to a trainer. College and programme filters match trainers and dates covered by programme assignments, including trainers with historical reports for the programme. Overlapping programmes can therefore show the same shift in individual filtered views.
+- Progress counts one planned entry per syllabus day and assigned trainer. Unassigned syllabus days appear as pending. Reports saved before reassignment remain in history. College participation totals count visits per report, so they can count a student on more than one training day.
+- The portal retains records when a trainer is deactivated. Programme, syllabus, department and batch parent relationships are fixed after creation to preserve linked history. Names, schedule details, assignments and other editable fields can be updated subject to those links.
+
+## Build and test
+
+```sh
+cd frontend
+npm ci
+npm run build
+```
+
+For the production build served locally by Express, set `FRONTEND_DIR=../frontend/dist` in `backend/.env`, start the backend and visit **http://localhost:4000**. Build with an empty `VITE_API_URL` for this same-origin setup.
+
+From the project root, run the integration suite with a local MongoDB URI.
+
+```sh
+cd backend
+npm ci
+TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm test
+```
+
+The tests seed a generated `tfi_test_*` database and remove its collections afterward. Use an isolated MongoDB instance or a test account with permission to create and drop those collections. Without `TEST_MONGODB_URI` the MongoDB suite is reported as skipped.
+
+## Environment variables
+
+| Setting | Component | Purpose |
+| --- | --- | --- |
+| `MONGODB_URI`, `DB_NAME` | API | Connection URI and explicit database name |
+| `JWT_SECRET` | API | At least 32 bytes of secret material; generate a random value |
+| `CLIENT_ORIGINS` | API | Comma-separated exact origins allowed by CORS |
+| `TRUST_PROXY` | API | Number of trusted reverse proxy hops; local default `0` |
+| `PORT` | API | HTTP port, default `4000`; Render supplies its own value |
+| `FRONTEND_DIR` | API | Optional filesystem path for serving a built frontend |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seed only | Initial production administrator account |
+| `TEST_MONGODB_URI` | Tests | Disposable MongoDB integration test server |
+| `VITE_API_URL` | Frontend | Public API origin, including `https://` on production; empty for same origin |

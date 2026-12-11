@@ -1,0 +1,38 @@
+import { z } from 'zod'
+export const id = z.string().regex(/^[a-f\d]{24}$/i, 'Select a valid record')
+export const line = z.string().trim().min(1).max(160)
+const long = z.string().trim().max(6000)
+export const day = z.iso.date()
+const instant = z.iso.datetime({offset: true})
+export const password = z.string().min(12).refine(value => Buffer.byteLength(value) <= 72, 'Password must fit within 72 UTF-8 bytes')
+export const email = z.email().max(254).transform(value => value.toLowerCase())
+const account = z.object({ name: line, email, active: z.boolean().default(true), password })
+export const schemas = {
+  trainers: account,
+  colleges: z.object({name: line, location: line}),
+  departments: z.object({name: line, college: id}),
+  batches: z.object({name: line, college: id, department: id, size: z.number().int().min(1).max(10000)}),
+  programmes: z.object({
+    name: line, college: id, batch: id, trainers: z.array(id).max(100), start: day, end: day, description: long
+  }).refine(x => x.start <= x.end && new Set(x.trainers).size === x.trainers.length, 'Check programme dates and trainer selections'),
+  syllabus: z.object({programme: id, day: z.number().int().min(1).max(1000), date: day, topics: long.min(1), practical: long, assignment: long}),
+  report: z.object({
+    status: z.enum(['pending','partial','completed']), topics: long, practical: long, assignment: long,
+    participation: z.number().int().min(0).max(10000), summary: long, challenges: long
+  }).refine(x => x.status === 'pending' || x.topics.length > 0, {path: ['topics'], message: 'Enter the topics taught for this status'}),
+  feedback: z.object({
+    programme: id, trainer: id.optional(), source: z.enum(['trainer','student','faculty']),
+    rating: z.number().int().min(1).max(5), students: long, facilities: long, session: long.min(1)
+  }),
+  correction: z.object({proposedLogin: instant, proposedLogout: instant, reason: long.min(1)}),
+  review: z.object({status: z.enum(['approved','rejected']), note: long}),
+  login: z.object({email, password: z.string().min(1).max(256)}),
+  password: z.object({current: z.string().min(1).max(256), password}),
+  filters: z.object({
+    q: z.string().trim().max(120).optional(), college: id.optional(), trainer: id.optional(),
+    programme: id.optional(), from: day.optional(), to: day.optional(),
+    page: z.coerce.number().int().min(1).max(100000).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(15)
+  }).refine(x => !x.from || !x.to || x.from <= x.to, 'Check date range')
+}
+export const trainerEdit = account.omit({password: true})

@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import test from 'node:test'
+import mongoose from 'mongoose'
+import { createApp } from './app.js'
+import { connect } from './config.js'
+import { Report, istDay } from './models.js'
+import { seedTestFixtures, testPassword } from './test-fixtures.js'
+
+const uri = process.env.TEST_MONGODB_URI
+
+test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run the MongoDB integration tests'}, async t => {
+  const database = 'tfi_test_' + randomUUID().replaceAll('-', '').slice(0, 28)
+  try {
+    await connect({MONGODB_URI: uri, DB_NAME: database})
+  } catch (error) {
+    await mongoose.disconnect()
+    throw error
+  }
+  t.after(async () => {
+    try {
+      for (const collection of Object.values(mongoose.connection.collections)) {
+        await collection.drop()
+      }
+    } finally {
+      await mongoose.disconnect()
+    }
+  })
+  await seedTestFixtures()
+  await seedTestFixtures()
+  const app = createApp({secret: randomUUID() + randomUUID(), origins:['https://example.test']})
+  const server = app.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => new Promise((resolve,reject) => server.close(error => error ? reject(error) : resolve())))
+  const base = 'http://127.0.0.1:' + server.address().port + '/api'
+  async function call(path, {token, method = 'GET', body, status = 200, headers = {}} = {}) {
+    const response = await fetch(base + path, {
+      method,
+      headers: {...headers, ...(token && {Authorization:'Bearer ' + token}), ...(body && {'Content-Type':'application/json'})},
+      ...(body && {body:JSON.stringify(body)})
+    })
+    const raw = await response.text()
+    assert.equal(response.status,status,method + ' ' + path + ' ' + raw.slice(0,350))
+    if (response.headers.get('Content-Type')?.includes('json')) return JSON.parse(raw)
+    return raw
+  }
+  const login = (local, status = 200, password = testPassword) => call('/login',{
+    method:'POST', body:{email:local + '@tfi.example',password}, status
+  })
+  const put = (local, token, body, status = 200) => call(local,{method:'PUT',token,body,status})
+  const post = (local, token, body, status = 201) => call(local,{method:'POST',token,body,status})
+  let adminToken, trainerToken, mentorToken, options, college, department, batch, programme, lesson, mentor
+
+  await t.test('Health, credentials, session rotation and role boundaries', async () => {
+    assert.deepEqual(await call('/health'),{ok:true})
+    await login('admin',401,'invalid-password')
+    adminToken = (await login('admin')).token
+    const first = await login('trainer')
+    const attempts = await Promise.all([login('trainer'), login('trainer')])
+    const checks = await Promise.all(attempts.map(x => fetch(base + '/me',{headers:{Authorization:'Bearer ' + x.token}})))
+    assert.deepEqual(checks.map(x => x.status).sort(), [200,401])
+    trainerToken = attempts[checks.findIndex(x => x.ok)].token
+    await call('/me',{token:first.token,status:401})
+    const trainer = await call('/me',{token:trainerToken})
+    assert.equal(trainer.role,'trainer')
+    assert.equal(trainer.passwordHash,undefined)
+    await call('/trainers',{token:trainerToken,status:403})
+    await call('/dashboard',{status:401})
+    options = await call('/options',{token:adminToken})
+    mentor = options.trainers.find(x => x.name === 'Priya Rao')
+    mentorToken = (await login('mentor')).token
+    assert.equal(await call('/attendance/current',{token:trainerToken}),null)
+    await call('/attendance/check-in',{token:adminToken,method:'POST',status:403})
+    const shifts = await Promise.all(Array.from({length: 2}, () =>
+      post('/attendance/check-in',trainerToken,undefined,200)))
+    assert.equal(shifts[0]._id,shifts[1]._id)
+    const result = await call('/attendance?from=' + istDay(),{token:trainerToken})
+    assert.equal(result.total,1)
+    assert.ok(result.items[0].login)
+    assert.equal(result.items[0].effectiveLogout,undefined)
+    assert.equal(result.items[0].tokenId,undefined)
+  })
+
+  await t.test('Trainer lifecycle and college catalogue validation', async () => {
+    const account = await post('/trainers',adminToken,{name:'New Trainer',email:'new@tfi.example',password:'Welcome-TFI!2026'})
+    assert.equal(account.active,true)
+    await post('/trainers',adminToken,{name:'Duplicate',email:'NEW@TFI.EXAMPLE',password:'Welcome-TFI!2026'},409)
+    const session = await login('new',200,'Welcome-TFI!2026')
+    await put('/trainers/' + account._id,adminToken,{name:'Updated Trainer',email:account.email,active:false})
+    await call('/me',{token:session.token,status:401})
+    await login('new',401,'Welcome-TFI!2026')
+
+    college = await post('/colleges',adminToken,{name:'Test College',location:'Warangal'})
+    await put('/colleges/' + college._id,adminToken,{name:'Test College',location:'Hyderabad'})
+    department = await post('/departments',adminToken,{name:'Computer Science',college:college._id})
+    await post('/batches',adminToken,{name:'Wrong Parent',college:options.colleges[0]._id,department:department._id,size:25},400)
+    batch = await post('/batches',adminToken,{name:'CSE Test',college:college._id,department:department._id,size:25})
+    const selected = options.trainers.find(x => x.name === 'Manish Kumar Sahu')
+    const yesterday = istDay(new Date(Date.now() - 86400_000))
+    const value = {name:'Test Programme',college:college._id,batch:batch._id,start:yesterday,end:istDay(),trainers:[selected._id],description:'API test'}
+    programme = await post('/programmes',adminToken,value)
+    await put('/programmes/' + programme._id,adminToken,{...value,description:'Updated API test'})
+    lesson = await post('/syllabus',adminToken,{programme:programme._id,day:1,date:yesterday,topics:'API design',practical:'Write a route',assignment:'Submit HTTP examples'})
+    await put('/syllabus/' + lesson._id,adminToken,{programme:programme._id,day:1,date:yesterday,topics:'API design and validation',practical:'Build a route',assignment:'Submit HTTP examples'})
+    const scoped = await call('/programmes?college=' + college._id,{token:trainerToken})
+    assert.equal(scoped.total,1)
+    const denied = await call('/syllabus?programme=' + programme._id,{token:mentorToken})
+    assert.equal(denied.total,0)
+  })
+
+  await t.test('Daily reports, syllabus progress, feedback and CSV exports', async () => {
+    const body = {status:'completed',topics:'API design',practical:'Route implementation',
+      assignment:'HTTP examples', participation:23, summary:'=formula test with commas, and quotes "yes"',
+      challenges:'Two students needed support'}
+    await put('/reports/' + lesson._id,mentorToken,body,404)
+    await put('/reports/' + lesson._id,trainerToken,{...body,participation:26},400)
+    await put('/reports/' + lesson._id,trainerToken,{...body,summary:'',topics:' '},400)
+    const initial = await call('/progress?programme=' + programme._id,{token:adminToken})
+    assert.equal(initial.items[0].status,'pending')
+    await put('/reports/' + lesson._id,trainerToken,{...body,summary:''})
+    await Promise.all([put('/reports/' + lesson._id,trainerToken,body),put('/reports/' + lesson._id,trainerToken,body)])
+    assert.equal(await Report.countDocuments({lesson:lesson._id}),1)
+    const match = await call('/reports?q=formula&limit=1&programme=' + programme._id,{token:adminToken})
+    assert.equal(match.total,1)
+    assert.equal(match.items[0].participation,23)
+    const progress = await call('/progress?programme=' + programme._id,{token:adminToken})
+    assert.equal(progress.items[0].status,'completed')
+    const feedback = {programme:programme._id,rating:4,students:'Engaged',facilities:'Adequate lab',session:'Useful session'}
+    await post('/feedback',trainerToken,{...feedback,source:'trainer'})
+    await post('/feedback',trainerToken,{...feedback,source:'student'},403)
+    await post('/feedback',adminToken,{...feedback,source:'faculty',trainer:programme.trainers[0]})
+    const log = await call('/feedback?college=' + college._id,{token:adminToken})
+    assert.equal(log.total,2)
+    const summary = await call('/summaries?college=' + college._id,{token:adminToken})
+    assert.deepEqual([summary.items[0].planned,summary.items[0].completed,summary.items[0].participation],[1,1,23])
+    const dashboard = await call('/dashboard',{token:adminToken})
+    assert.equal(dashboard.activeTrainers,2)
+    assert.ok(dashboard.progress.completed > 0)
+    assert.equal((await call('/dashboard',{token:trainerToken})).programmeCount,3)
+
+    await call('/export/reports',{token:trainerToken,status:403})
+    const csv = await call('/export/reports?programme=' + programme._id,{token:adminToken})
+    assert.match(csv, /"'=formula test with commas, and quotes ""yes"""/)
+    assert.match(await call('/export/progress?programme=' + programme._id,{token:adminToken}), /"API design and validation","API design","completed"/)
+  })
+
+  await t.test('Attendance check-out, correction approval and password change', async () => {
+    const records = await call('/attendance',{token:trainerToken})
+    const own = records.items.find(row => row.correction?.status === 'pending')
+    assert.ok(own)
+    await call('/attendance/' + own._id + '/correction',{method:'PATCH',token:trainerToken,status:403,body:{status:'approved',note:''}})
+    await call('/attendance/' + own._id + '/correction',{method:'PATCH',token:adminToken,status:204,body:{status:'approved',note:'Validated with coordinator'}})
+    const approved = (await call('/attendance',{token:trainerToken})).items.find(row => row._id === own._id)
+    assert.equal(approved.minutes,420)
+    assert.equal(approved.dailyMinutes,420)
+    assert.notEqual(approved.logout,approved.effectiveLogout)
+    const old = records.items.find(row => row.logout && !row.correction)
+    await post('/attendance/' + old._id + '/correction',mentorToken,{
+      proposedLogin:old.login,proposedLogout:old.logout,reason:'Unowned shift'
+    },404)
+    await post('/attendance/' + old._id + '/correction',trainerToken,{
+      proposedLogin:old.login,proposedLogout:old.logout,reason:'Check recorded timestamps'
+    })
+    await call('/attendance/' + old._id + '/correction',{method:'PATCH',token:adminToken,status:204,
+      body:{status:'rejected',note:'Times match original'}})
+    const shift = await call('/attendance/current',{token:trainerToken})
+    await post('/attendance/' + shift._id + '/check-out',mentorToken,undefined,409)
+    await call('/logout',{method:'POST',token:trainerToken,status:204})
+    await call('/me',{token:trainerToken,status:401})
+    trainerToken = (await login('trainer')).token
+    assert.equal((await call('/attendance/current',{token:trainerToken}))._id,shift._id)
+    await post('/attendance/' + shift._id + '/check-out',trainerToken,undefined,204)
+    await post('/attendance/' + shift._id + '/check-out',trainerToken,undefined,204)
+    await call('/me',{token:trainerToken})
+    const completed = await call('/attendance/current',{token:trainerToken})
+    assert.equal(completed._id,shift._id)
+    assert.ok(completed.logout)
+    await post('/attendance/check-in',trainerToken,undefined,409)
+    const today = await call('/attendance?from=' + istDay() + '&trainer=' + programme.trainers[0],{token:adminToken})
+    assert.equal(today.total,1)
+    assert.ok(today.items[0].logout)
+    assert.ok(today.items[0].minutes >= 0)
+    assert.match(await call('/export/attendance?trainer=' + programme.trainers[0],{token:adminToken}), /\+05:30/)
+    await post('/password',mentorToken,{current:'wrong',password:'MyNewTFIPassword!26'},400)
+    await post('/password',mentorToken,{current:testPassword,password:'MyNewTFIPassword!26'},204)
+    await call('/me',{token:mentorToken,status:401})
+    await login('mentor',401)
+    await login('mentor',200,'MyNewTFIPassword!26')
+  })
+})

@@ -1,0 +1,217 @@
+import React from 'react'
+import { Pencil } from 'lucide-react'
+import { date, hours, inputTime, time } from './api'
+import { field, option, Status } from './ui'
+
+const textArea = (key,label,optional = true) => field(key,label,'textarea',{optional})
+const dateField = (key,label) => field(key,label,'date')
+const number = (key,label,min,max) => field(key,label,'number',{min,max})
+const pick = (key,label,choices,readOnly = false) => field(key,label,'select',{choices,readOnly})
+const toOptions = rows => rows.map(x => option(x._id,x.name))
+const title = value => <strong>{value}</strong>
+const small = value => value ? <span className="cell-text" title={value}>{value}</span> : '—'
+const edit = (label, action) => <button className="row-action" onClick={action}><Pencil size={14}/>{label}</button>
+
+export const names = {
+  dashboard: ['Overview','Daily activity, programme delivery and attendance at a glance.'],
+  trainers: ['Trainers','Manage trainer accounts and access.'],
+  colleges: ['Colleges','Maintain the colleges where TFI delivers training.'],
+  departments: ['Departments','Organize college departments.'],
+  batches: ['Batches','Manage student groups and batch sizes.'],
+  programmes: ['Programmes','Plan training engagements and assign trainers.'],
+  syllabus: ['Day-wise syllabus','Manage scheduled topics, practicals and assignments.'],
+  attendance: ['Attendance','Review check-in, check-out and working hours in Indian Standard Time.'],
+  progress: ['Syllabus progress','Compare planned topics with completed work.'],
+  reports: ['Daily reports','Review delivered topics, student participation and challenges.'],
+  feedback: ['Feedback','Review programme feedback from trainers, students and faculty.'],
+  summaries: ['College summaries','Summarize delivery and participation for future DPR preparation.']
+}
+const suffix = {trainers:'trainer',colleges:'college',departments:'department',batches:'batch',programmes:'programme',syllabus:'syllabus day'}
+export const addLabel = key => suffix[key] ? 'Add ' + suffix[key] : key === 'feedback' ? 'Submit feedback' : null
+export const filterFields = {
+  trainers: [], colleges: [], departments: ['college'], batches: ['college'],
+  programmes: ['college','trainer','from','to'], syllabus: ['college','trainer','programme','from','to'],
+  attendance: ['college','trainer','programme','from','to'],
+  progress: ['college','trainer','programme','from','to'], reports: ['college','trainer','programme','from','to'],
+  feedback: ['college','trainer','programme','from','to'], summaries: ['college','trainer','programme','from','to']
+}
+export const exportKinds = ['attendance','progress','reports']
+
+export function catalogForm(key, row, options, isAdmin) {
+  if (key === 'feedback') return {
+    title: isAdmin ? 'Record student or faculty feedback' : 'Submit training feedback',
+    action: 'Submit feedback', path: '/feedback', initial: {source: isAdmin ? 'student' : 'trainer', rating: 4},
+    reset: {programme:['trainer']},
+    fields: [
+      pick('programme','Programme',toOptions(options.programmes)),
+      ...(isAdmin ? [
+        pick('trainer','Trainer',v => toOptions(options.trainers.filter(t =>
+          (options.programmes.find(p => p._id === v.programme)?.trainers ?? []).includes(t._id)))),
+        pick('source','Feedback source',[option('student','Student'),option('faculty','Faculty')])
+      ] : []),
+      number('rating','Rating out of 5',1,5), textArea('students','Student engagement'),
+      textArea('facilities','College facilities'), textArea('session','Training session feedback',false)
+    ],
+    transform: body => ({...body, source: isAdmin ? body.source : 'trainer'})
+  }
+  const college = pick('college','College',toOptions(options.colleges),Boolean(row))
+  const configs = {
+    trainers: [
+      field('name','Full name'), field('email','Email','email'),
+      ...(!row ? [field('password','Initial password','password')] : []),
+      field('active','Account active','checkbox',{initial: true})
+    ],
+    colleges: [field('name','College name'),field('location','Location')],
+    departments: [field('name','Department name'), college],
+    batches: [field('name','Batch name'), college, pick('department','Department',v =>
+      toOptions(options.departments.filter(d => d.college === v.college)),Boolean(row)),number('size','Student capacity',1,10000)],
+    programmes: [
+      field('name','Programme name'), college,
+      pick('batch','Batch',v => toOptions(options.batches.filter(b => b.college === v.college)),Boolean(row)),
+      dateField('start','Start date'), dateField('end','End date'), textArea('description','Programme description'),
+      field('trainers','Assigned trainers','multiple',{
+        initial: [],choices: toOptions(options.trainers.filter(t => t.active || row?.trainers.includes(t._id)))
+      })
+    ],
+    syllabus: [
+      pick('programme','Programme',toOptions(options.programmes),Boolean(row)),number('day','Day number',1,1000),
+      dateField('date','Planned date'),textArea('topics','Planned topics',false),
+      textArea('practical','Planned practicals'),textArea('assignment','Planned assignment')
+    ]
+  }
+  return {
+    title: (row ? 'Edit ' : 'Add ') + suffix[key], action: row ? 'Save changes' : 'Create record',
+    path: '/' + key + (row ? '/' + row._id : ''), method: row ? 'PUT' : 'POST',
+    initial: row ?? {}, fields: configs[key], reset: {college:['batch','department']}
+  }
+}
+
+const todayInIndia = () => new Date(Date.now() + 19800000).toISOString().slice(0,10)
+const planDetails = row => [
+  ['Planned date (IST)',date(row.date)],['Planned topics',row.topics],
+  ['Planned practicals',row.practical],['Planned assignment',row.assignment]
+]
+function reportForm(row, options) {
+  const programme = options.programmes.find(x => x._id === row.programme)
+  const batch = options.batches.find(x => x._id === programme?.batch)
+  return {
+    title: 'Topics taught · Day ' + row.day, action: 'Save daily report', path: '/reports/' + row._id, method: 'PUT',
+    initial: row.report ?? {status:'completed', participation: 0},
+    details: planDetails(row),
+    fields: [
+      pick('status','Syllabus status',[option('pending','Pending'),option('partial','Partially completed'),option('completed','Completed')]),
+      textArea('topics','Topics taught'),textArea('practical','Practical activities delivered'),
+      textArea('assignment','Assignments given'),number('participation','Students who participated',0,batch?.size ?? 10000),
+      textArea('summary','Daily activity notes'),textArea('challenges','Challenges encountered')
+    ]
+  }
+}
+
+export const reportDetails = row => ({
+  title: 'Daily training report', fields: [], details: [
+    ['Training date (IST)',date(row.date)],['Syllabus status',row.status],['Completed topics',row.topics],
+    ['Practical activities',row.practical],['Assignments',row.assignment],['Student participation',String(row.participation)],
+    ['Daily activity report',row.summary],['Challenges',row.challenges]
+  ]
+})
+
+const correctionDetails = row => [
+  ['Recorded login (IST)',time(row.login)],['Recorded logout (IST)',time(row.logout)],
+  ['Proposed login (IST)',time(row.correction?.proposedLogin)],['Proposed logout (IST)',time(row.correction?.proposedLogout)],
+  ['Reason',row.correction?.reason]
+]
+function correctionForm(row, isAdmin) {
+  if (isAdmin) return {
+    title:'Review attendance correction', action:'Save decision', path:'/attendance/' + row._id + '/correction', method:'PATCH',
+    details: correctionDetails(row),
+    fields: [pick('status','Decision',[option('approved','Approve'),option('rejected','Reject')]),textArea('note','Review note')]
+  }
+  return {
+    title:'Request attendance correction', action:'Send request', path:'/attendance/' + row._id + '/correction',
+    initial:{proposedLogin: inputTime(row.login), proposedLogout: inputTime(row.logout)},
+    details:[['Attendance date (IST)',date(row.date)]],
+    fields:[field('proposedLogin','Corrected login (IST)','datetime-local'),field('proposedLogout','Corrected logout (IST)','datetime-local'),textArea('reason','Reason',false)],
+    transform: body => ({...body, proposedLogin: body.proposedLogin + ':00+05:30', proposedLogout: body.proposedLogout + ':00+05:30'})
+  }
+}
+
+function attendanceStatus(row) {
+  if (row.effectiveLogout) return 'closed'
+  return row.needsLogout ? 'missing' : 'open'
+}
+
+export function columnsFor(key, options, isAdmin, open) {
+  const find = (type, id) => options[type]?.find(x => x._id === id)
+  const programme = id => find('programmes',id) ?? find('history',id)
+  const name = (type,id) => (type === 'programmes' ? programme(id) : find(type,id))?.name ?? '—'
+  const trainer = row => name('trainers',row.trainer ?? row.user)
+  const programmeCell = row => <div className="stack-cell"><strong>{name('programmes',row.programme)}</strong>
+    <small>{name('colleges',programme(row.programme)?.college)}</small></div>
+  const programmeColumn = ['Programme',programmeCell]
+  const trainerColumn = isAdmin ? [['Trainer',trainer]] : []
+  const editing = isAdmin && suffix[key] ? [['Actions',row => edit('Edit',() => open(catalogForm(key,row,options,isAdmin)))]] : []
+  const columns = {
+    trainers: [['Trainer',x => title(x.name)],['Email',x => x.email],['Access',x => <Status value={x.active ? 'active' : 'inactive'}/>]],
+    colleges: [['College',x => title(x.name)],['Location',x => x.location]],
+    departments: [['Department',x => title(x.name)],['College',x => name('colleges',x.college)]],
+    batches: [['Batch',x => title(x.name)],['College',x => name('colleges',x.college)],['Department',x => name('departments',x.department)],['Capacity',x => x.size]],
+    programmes: [
+      ['Programme',x => <div className="stack-cell"><strong>{x.name}</strong><small>{small(x.description)}</small></div>],
+      ['College',x => name('colleges',x.college)],['Department',x => name('departments',find('batches',x.batch)?.department)],
+      ['Batch',x => name('batches',x.batch)],['Starts',x => date(x.start)],['Ends',x => date(x.end)],
+      ...(isAdmin ? [['Assigned trainers',x => small(x.trainers.map(t => name('trainers',t)).join(', '))]] : [])
+    ],
+    syllabus: [
+      programmeColumn,['Day',x => title('Day ' + x.day)],['Date (IST)',x => date(x.date)],
+      ['Topics',x => small(x.topics)],['Practicals',x => small(x.practical)],['Assignment',x => small(x.assignment)],
+      ...(!isAdmin ? [
+        ['Status',x => <Status value={x.report?.status ?? 'pending'}/>],
+        ['Actions',x => x.date > todayInIndia()
+          ? <button className="row-action" onClick={() => open({title:'Training plan · Day ' + x.day, fields: [], details: planDetails(x)})}>View plan</button>
+          : edit(x.report ? 'Edit report' : 'Record topics taught',() => open(reportForm(x,options)))]
+      ] : [])
+    ],
+    attendance: [
+      ...trainerColumn,['Date (IST)',x => title(date(x.date))],['Check-in (IST)',x => time(x.login)],
+      ['Check-out (IST)',x => time(x.logout)],['Shift duration',x => hours(x.minutes)],['Daily total',x => hours(x.dailyMinutes)],
+      ['Attendance',x => <Status value={attendanceStatus(x)}/>],
+      ['Correction',x => {
+        const status = x.correction?.status
+        if (isAdmin && status === 'pending') return edit('Review',() => open(correctionForm(x,true)))
+        if (status && (isAdmin || status !== 'rejected')) return <button className="status-button" onClick={() => open({
+          title:'Attendance correction', fields:[], details:[...correctionDetails(x),['Status',status],['Review note',x.correction.note]]
+        })}><Status value={status}/></button>
+        if (!isAdmin && attendanceStatus(x) !== 'open') return <div className="stack-cell">
+          {status && <Status value={status}/>}
+          {x.correction?.note && <small>{x.correction.note}</small>}
+          {edit('Request correction',() => open(correctionForm(x,false)))}
+        </div>
+        return '—'
+      }]
+    ],
+    progress: [
+      programmeColumn,...trainerColumn,['Day',x => 'Day ' + x.day],['Date (IST)',x => date(x.date)],['Planned topics',x => small(x.topics)],
+      ['Completed topics',x => small(x.report?.topics)],['Status',x => <Status value={x.status}/>],
+      ['Report',x => x.report ? <button className="row-action" onClick={() => open(reportDetails(x.report))}>View report</button> : '—']
+    ],
+    reports: [
+      programmeColumn,...trainerColumn,['Date (IST)',x => date(x.date)],['Status',x => <Status value={x.status}/>],
+      ['Topics taught',x => small(x.topics)],['Participation',x => x.participation],['Daily report',x => small(x.summary)],['Challenges',x => small(x.challenges)],
+      ['Details',x => <button className="row-action" onClick={() => open(reportDetails(x))}>View report</button>]
+    ],
+    feedback: [
+      programmeColumn,...trainerColumn,['Date (IST)',x => date(x.date)],['Source',x => <Status value={x.source}/>],
+      ['Rating',x => x.rating + ' / 5'],['Session feedback',x => small(x.session)],
+      ['Details',x => <button className="row-action" onClick={() => open({title:'Training feedback',fields:[],
+        details:[['Source',x.source],['Rating',x.rating + ' / 5'],['Student engagement',x.students],['College facilities',x.facilities],['Session feedback',x.session]]
+      })}>View feedback</button>]
+    ],
+    summaries: [
+      ['College',x => <div className="stack-cell">{title(x.name)}<small>{x.location}</small></div>],
+      ['Programmes',x => x.programmes],['Planned',x => x.planned],['Completed',x => x.completed],
+      ['Partial',x => x.partial],['Pending',x => x.pending],['Reports',x => x.reports],
+      ['Participation total',x => x.participation],['Feedback entries',x => x.feedback]
+    ]
+  }
+  return [...columns[key],...editing]
+}
