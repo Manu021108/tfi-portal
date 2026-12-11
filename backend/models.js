@@ -8,7 +8,7 @@ const model = (name, fields, indexes = []) => {
 }
 export const User = model('User', {
   name: String, email: {type: String, unique: true}, passwordHash: {type: String, select: false},
-  role: {type: String, enum: ['admin', 'trainer']}, active: {type: Boolean, default: true},
+  role: {type: String, enum: ['admin', 'manager', 'trainer']}, active: {type: Boolean, default: true},
   version: {type: Number, default: 0}
 })
 export const College = model('College', {name: String, location: String})

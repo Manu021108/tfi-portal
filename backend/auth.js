@@ -8,7 +8,13 @@ import { schemas } from './validation.js'
 export function fail(status, message) {
   throw Object.assign(new Error(message), { status })
 }
-export const admin = (req, res, next) => req.user.role === 'admin' ? next() : fail(403, 'Administrator access required')
+export const canManageWorkspace = user => user.role === 'admin' || user.role === 'manager'
+export const admin = (req, res, next) => canManageWorkspace(req.user) ? next() : fail(403, 'Administrator or manager access required')
+export async function canCreateManagers(user) {
+  if (user.role !== 'admin') return false
+  const first = await User.findOne({role: 'admin'}).sort({createdAt: 1, _id: 1}).select('_id')
+  return first?._id.equals(user._id) ?? false
+}
 export const trainer = (req, res, next) => req.user.role === 'trainer' ? next() : fail(403, 'Trainer access required')
 export const publicUser = ({ _id, name, email, role, active }) => ({ _id, name, email, role, active })
 const loginLimit = rateLimit({
@@ -44,7 +50,10 @@ export function registerAuth(app, secret) {
         if (!session) fail(409, 'Session changed. Sign in again.')
       }
     } else {
-      session = await Session.create({user: user._id, role: user.role, date, login: now, ...credentials})
+      session = await Session.create({
+        user: user._id, role: user.role, date, login: now, ...credentials,
+        ...(user.role === 'manager' && {retireAt: expires})
+      })
     }
     const token = jwt.sign({sid: String(session._id), jti: tokenId}, secret, {
       ...jwtOptions, algorithm: 'HS256', subject: String(user._id), expiresIn: '16h'
@@ -75,7 +84,7 @@ export function registerAuth(app, secret) {
   app.post('/api/logout', async (req, res) => {
     await Session.updateOne({_id: req.session._id, tokenId: req.tokenId}, {
       $unset: {tokenId: 1},
-      ...(req.user.role === 'admin' && {$set: {logout: new Date(), open: false}})
+      ...(canManageWorkspace(req.user) && {$set: {logout: new Date(), open: false}})
     })
     res.sendStatus(204)
   })

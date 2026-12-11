@@ -1,6 +1,6 @@
 import mongoose from 'mongoose'
 import { College, User, Programme, Lesson, Report, Feedback, Session, istDay } from './models.js'
-import { admin, trainer, fail } from './auth.js'
+import { admin, trainer, fail, canManageWorkspace } from './auth.js'
 import { dateRange, page, regex, same } from './records.js'
 import { id, schemas } from './validation.js'
 
@@ -233,7 +233,7 @@ export function registerMonitoring(app) {
 
   app.get('/api/dashboard', async (req,res) => {
     const f = schemas.filters.parse(req.query)
-    const isAdmin = req.user.role === 'admin'
+    const isAdmin = canManageWorkspace(req.user)
     const isScoped = Boolean(f.college || f.programme || f.trainer || f.from || f.to)
     const programmeFilter = {
       ...(f.college && {college: f.college}), ...(f.programme && {_id: f.programme}),

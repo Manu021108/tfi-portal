@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt'
 import { json, raw } from 'express'
 import { User, College, Department, Batch, Programme, SyllabusPdf, Lesson, Report, Feedback, istDay } from './models.js'
 import { id, schemas, trainerEdit } from './validation.js'
-import { admin, trainer, fail, publicUser } from './auth.js'
+import { admin, trainer, fail, publicUser, canManageWorkspace, canCreateManagers } from './auth.js'
 
 export const resources = {
   trainers: User, colleges: College, departments: Department, batches: Batch, programmes: Programme, syllabus: Lesson
@@ -63,6 +63,13 @@ async function validateLinks(resource, value, previous) {
 }
 
 export function registerRecords(app) {
+  app.post('/api/managers', async (req, res) => {
+    if (!await canCreateManagers(req.user)) fail(403, 'Only the first administrator can create managers')
+    const {name, email, password} = schemas.managers.parse(req.body)
+    const manager = await User.create({name, email, role: 'manager', passwordHash: await bcrypt.hash(password, 12)})
+    res.status(201).json(publicUser(manager))
+  })
+
   app.put('/api/programmes/:id/syllabus-pdf', admin, raw({type:'application/pdf', limit:'10mb', inflate:false}), async (req, res) => {
     const programme = id.parse(req.params.id)
     const data = req.body
@@ -97,7 +104,7 @@ export function registerRecords(app) {
   })
 
   app.get('/api/options', async (req, res) => {
-    const isAdmin = req.user.role === 'admin'
+    const isAdmin = canManageWorkspace(req.user)
     const programmes = await Programme.find(isAdmin ? {} : {trainers: req.user._id}).sort({name: 1}).lean()
     const historic = isAdmin ? [] : await Promise.all([
       Report.distinct('programme', {trainer: req.user._id}),
@@ -105,13 +112,14 @@ export function registerRecords(app) {
     ])
     const history = isAdmin ? [] : await Programme.find({_id: {$in: historic.flat(), $nin: programmes.map(x => x._id)}}).lean()
     const visible = [...programmes, ...history]
-    const [colleges, departments, batches, trainers] = await Promise.all([
+    const [colleges, departments, batches, trainers, mayCreateManagers] = await Promise.all([
       College.find(isAdmin ? {} : {_id: {$in: visible.map(p => p.college)}}).sort({name: 1}).lean(),
       Department.find(isAdmin ? {} : {college: {$in: visible.map(p => p.college)}}).sort({name: 1}).lean(),
       Batch.find(isAdmin ? {} : {_id: {$in: visible.map(p => p.batch)}}).sort({name: 1}).lean(),
-      isAdmin ? User.find({role: 'trainer'}).select('name active').sort({name: 1}).lean() : []
+      isAdmin ? User.find({role: 'trainer'}).select('name active').sort({name: 1}).lean() : [],
+      canCreateManagers(req.user)
     ])
-    res.json({programmes, history, colleges, departments, batches, trainers})
+    res.json({programmes, history, colleges, departments, batches, trainers, canCreateManagers: mayCreateManagers})
   })
 
   for (const [resource, model] of Object.entries(resources)) {
@@ -187,7 +195,7 @@ export function registerRecords(app) {
 
   app.post('/api/feedback', async (req, res) => {
     const {source, programme, trainer: trainerId, ...details} = schemas.feedback.parse(req.body)
-    const isAdmin = req.user.role === 'admin'
+    const isAdmin = canManageWorkspace(req.user)
     if ((source === 'trainer') === isAdmin) fail(403, 'This feedback source is unavailable for your role')
     const subject = isAdmin ? id.parse(trainerId) : req.user._id
     if (!await Programme.exists({_id: programme, trainers: subject}) &&

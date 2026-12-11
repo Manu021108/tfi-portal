@@ -54,7 +54,7 @@ function Login({onLogin, notice}) {
       <div className="login-card">
         <div className="mobile-logo">{logo}</div>
         <div className="login-icon"><LockKeyhole size={23}/></div>
-        <h2>Sign in to TFI</h2><p>Use your trainer or administrator account.</p>
+        <h2>Sign in to TFI</h2><p>Use your TFI account.</p>
         {notice && <div className="notice" role="status">{notice}</div>}
         <form onSubmit={submit}>
           <ErrorText message={error}/>
@@ -199,7 +199,8 @@ function Overview({options, admin, token, user, revision, open, navigate}) {
 }
 
 function Portal({token,user,onExit}) {
-  const admin = user.role === 'admin'
+  const admin = user.role === 'admin' || user.role === 'manager'
+  const roleLabel = {admin:'Administrator', manager:'Manager', trainer:'Trainer'}[user.role]
   const allowed = key => Object.hasOwn(names,key) && (admin || trainerTabs.has(key))
   const currentTab = () => {
     const key = window.location.hash.slice(1)
@@ -248,7 +249,7 @@ function Portal({token,user,onExit}) {
     if (definition.path === '/password') return onExit('Password changed. Sign in with your new password.')
     setModal(null)
     setRevision(value => value + 1)
-    notify('Changes saved.')
+    notify(definition.success ?? 'Changes saved.')
   }
   const userInitials = user.name.split(/\s+/).slice(0,2).map(x => x[0]).join('').toUpperCase()
   const available = navigation.filter(([key]) => allowed(key))
@@ -279,9 +280,15 @@ function Portal({token,user,onExit}) {
           <span className="timezone"><Clock3 size={15}/> IST</span>
           <div className="account-wrap">
             <button className="account" aria-expanded={account} onClick={() => setAccount(!account)}>
-              <span className="avatar">{userInitials}</span><span className="account-text"><strong>{user.name}</strong><small>{admin ? 'Administrator' : 'Trainer'}</small></span><ChevronDown size={16}/>
+              <span className="avatar">{userInitials}</span><span className="account-text"><strong>{user.name}</strong><small>{roleLabel}</small></span><ChevronDown size={16}/>
             </button>
             {account && <div className="account-menu">
+              {options.data?.canCreateManagers && <button onClick={() => {
+                setAccount(false)
+                setModal({title:'Create manager', action:'Create manager', path:'/managers', success:'Manager account created.', fields:[
+                  field('name','Full name','text'), field('email','Email address','email'), field('password','Initial password','password')
+                ]})
+              }}><UsersRound size={16}/> Create manager</button>}
               <button onClick={() => {
                 setAccount(false)
                 setModal({title:'Change password',action:'Update password',path:'/password',fields:[

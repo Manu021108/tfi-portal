@@ -10,6 +10,7 @@ const account = z.object({ name: line, email, active: z.boolean().default(true),
 const syllabusDay = z.object({day: z.number().int().min(1).max(1000), date: day, topics: long.min(1), practical: long, assignment: long})
 export const schemas = {
   trainers: account,
+  managers: account.pick({name: true, email: true, password: true}),
   colleges: z.object({name: line, location: line}),
   departments: z.object({name: line, college: id}),
   batches: z.object({name: line, college: id, department: id, size: z.number().int().min(1).max(10000)}),

@@ -5,7 +5,7 @@ import test from 'node:test'
 import mongoose from 'mongoose'
 import { createApp } from './app.js'
 import { connect } from './config.js'
-import { Report, istDay } from './models.js'
+import { Report, User, istDay } from './models.js'
 import { seedTestFixtures, testPassword } from './test-fixtures.js'
 
 const uri = process.env.TEST_MONGODB_URI
@@ -226,5 +226,30 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     const replacement = Buffer.from('%PDF-1.5\n', 'ascii')
     assert.equal((await upload(replacement,adminToken)).status,204)
     assert.deepEqual(Buffer.from(await (await download(trainerToken)).arrayBuffer()),replacement)
+  })
+
+  await t.test('Only the first administrator can create manager accounts', async () => {
+    const managerAccount = {name:'Training Manager', email:'manager@tfi.example', password:testPassword}
+    assert.equal((await call('/options',{token:adminToken})).canCreateManagers,true)
+    assert.equal((await call('/options',{token:trainerToken})).canCreateManagers,false)
+    await post('/managers',trainerToken,managerAccount,403)
+    const manager = await post('/managers',adminToken,{...managerAccount, role:'admin'})
+    assert.equal(manager.role,'manager')
+    assert.equal(manager.passwordHash,undefined)
+    await post('/managers',adminToken,managerAccount,409)
+    const managerToken = (await login('manager')).token
+    const managerOptions = await call('/options',{token:managerToken})
+    assert.equal(managerOptions.canCreateManagers,false)
+    assert.ok(managerOptions.trainers.length)
+    assert.ok((await call('/dashboard',{token:managerToken})).activeTrainers > 0)
+    await post('/colleges',managerToken,{name:'Manager College',location:'Test Campus'})
+    await post('/managers',managerToken,{...managerAccount,email:'another-manager@tfi.example'},403)
+    await call('/attendance/current',{token:managerToken,status:403})
+
+    const first = await User.findOne({email:'admin@tfi.example'}).select('+passwordHash')
+    await User.create({name:'Other Administrator',email:'other-admin@tfi.example',role:'admin',passwordHash:first.passwordHash})
+    const otherAdminToken = (await login('other-admin')).token
+    assert.equal((await call('/options',{token:otherAdminToken})).canCreateManagers,false)
+    await post('/managers',otherAdminToken,{...managerAccount,email:'another-manager@tfi.example'},403)
   })
 })

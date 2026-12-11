@@ -45,6 +45,8 @@ Use Node.js 22 LTS (22.13 or later) and npm. Start a local MongoDB instance on p
 
 ## First workflow
 
+The first administrator can open their account menu and choose **Create manager**. Managers can manage trainers, programmes, syllabus, attendance reviews and reports. Manager creation is reserved for the first administrator.
+
 1. Sign in as an admin and create a college, department and batch. Add a trainer, assign them to a programme and create its day-wise syllabus.
 2. Sign in as that trainer. Open **Attendance** and select **Check in**.
 3. Open **Day-wise syllabus**, select **Record topics taught** for an assigned day, and save the daily report. Reports open on the scheduled day. Submit any training feedback under **Feedback**, then select **Check out** under **Attendance** when you finish.
