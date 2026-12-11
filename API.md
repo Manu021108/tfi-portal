@@ -17,6 +17,9 @@ Base path `/api`. Requests with bodies use JSON. Send `Authorization: Bearer <to
 | PUT `/{resource}/:id` | Admin | Update a catalogue record using the complete editable payload |
 | GET `/attendance` | Both roles | Attendance shifts with recorded and effective times, shift minutes and daily total |
 | GET `/attendance/current` | Trainer | Today's attendance in IST, as `{_id, login, logout}` or `null` |
+| POST `/syllabus/import` | Admin | Import up to 200 syllabus days for one programme from `{programme, days}`. Each day has `day`, `date`, `topics`, `practical`, and `assignment`. Returns 201 with `{count}`. |
+| PUT `/programmes/:id/syllabus-pdf` | Admin | Save or replace the original document using a raw `application/pdf` body up to 10 MB. Returns 204. |
+| GET `/programmes/:id/syllabus-pdf` | Admin or assigned trainer | Download the original PDF for the programme. |
 | POST `/attendance/check-in` | Trainer | Create or return today's open attendance record; returns 409 after check-out |
 | POST `/attendance/:id/check-out` | Trainer | Close the trainer's shift for today and return 204 |
 | POST `/attendance/:id/correction` | Trainer | Propose a correction on their attendance record; returns 201 |

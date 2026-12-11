@@ -7,6 +7,8 @@ import {
 import { onSessionEnded, queryString, request, time } from './api'
 import { addLabel, catalogForm, columnsFor, exportKinds, filterFields, names } from './catalog'
 import { Dashboard } from './dashboard'
+import { SyllabusImport } from './syllabus-import'
+import { SyllabusPdfViewer } from './syllabus-preview'
 import { ErrorText, field, Filters, Loading, Modal, Table } from './ui'
 import './style.css'
 
@@ -130,6 +132,8 @@ function AttendanceControls({token, revision, refresh}) {
 function Records({tab, options, admin, token, revision, open, notify, navigate, refresh}) {
   const [filters, setFilters] = useState({page:1})
   const [exporting, setExporting] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [viewingPdf, setViewingPdf] = useState(false)
   const {data,error,loading} = useRemote('/' + tab + queryString(filters), token, revision, filters.q ? 230 : 0)
   const definitions = filterFields[tab].filter(x => admin || x !== 'trainer')
   const add = (admin || tab === 'feedback') && addLabel(tab)
@@ -162,6 +166,10 @@ function Records({tab, options, admin, token, revision, open, notify, navigate, 
           <Plus size={17}/>Record topics taught</button>}
         {admin && exportKinds.includes(tab) && <button className="button secondary" disabled={exporting} onClick={download}>
           <Download size={17}/>{exporting ? 'Exporting…' : 'Export CSV'}</button>}
+        {tab === 'syllabus' && <button className="button secondary" disabled={!options.programmes.length}
+          onClick={() => setViewingPdf(true)}>View syllabus PDF</button>}
+        {admin && tab === 'syllabus' && <button className="button secondary" disabled={!options.programmes.length}
+          onClick={() => setImporting(true)}>Upload syllabus PDF</button>}
         {add && <button className="button primary" onClick={() => open(catalogForm(tab,null,options,admin))}><Plus size={17}/>{add}</button>}
       </div></div>
     {!admin && tab === 'attendance' && <AttendanceControls {...{token,revision,refresh}}/>}
@@ -172,6 +180,14 @@ function Records({tab, options, admin, token, revision, open, notify, navigate, 
     {error && <div className="table-error"><ErrorText message={error}/></div>}
     {data && <Table columns={columnsFor(tab,options,admin,open)} result={data}
       setPage={page => setFilters(current => ({...current,page}))}/>}
+    {viewingPdf && <SyllabusPdfViewer {...{options,token}} initialProgramme={filters.programme} close={() => setViewingPdf(false)}/>}
+    {importing && <SyllabusImport {...{options, token}} initialProgramme={filters.programme} close={() => setImporting(false)}
+      imported={(programme,count) => {
+        setImporting(false)
+        setFilters({programme,page:1})
+        refresh()
+        notify(`Imported ${count} syllabus ${count === 1 ? 'day' : 'days'}.`)
+      }}/>}
   </section>
 }
 

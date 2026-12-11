@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt'
-import { User, College, Department, Batch, Programme, Lesson, Report, Feedback, istDay } from './models.js'
+import { json, raw } from 'express'
+import { User, College, Department, Batch, Programme, SyllabusPdf, Lesson, Report, Feedback, istDay } from './models.js'
 import { id, schemas, trainerEdit } from './validation.js'
 import { admin, trainer, fail, publicUser } from './auth.js'
 
@@ -62,6 +63,39 @@ async function validateLinks(resource, value, previous) {
 }
 
 export function registerRecords(app) {
+  app.put('/api/programmes/:id/syllabus-pdf', admin, raw({type:'application/pdf', limit:'10mb', inflate:false}), async (req, res) => {
+    const programme = id.parse(req.params.id)
+    const data = req.body
+    if (!Buffer.isBuffer(data) || !/^%PDF-\d\.\d/.test(data.subarray(0, 8).toString('ascii'))) {
+      fail(400, 'Choose a valid PDF file')
+    }
+    await requireRef(Programme, programme, 'Programme')
+    await SyllabusPdf.updateOne({_id:programme}, {$set:{data}}, {upsert:true})
+    res.sendStatus(204)
+  })
+
+  app.get('/api/programmes/:id/syllabus-pdf', async (req, res) => {
+    const programme = id.parse(req.params.id)
+    if (!await Programme.exists(programmeQuery({programme}, req.user))) fail(404, 'Programme not found')
+    const pdf = await SyllabusPdf.findById(programme)
+    if (!pdf) fail(404, 'No syllabus PDF has been saved for this programme')
+    res.type('application/pdf').set('Content-Disposition', 'attachment; filename="syllabus.pdf"').send(pdf.data)
+  })
+
+  app.post('/api/syllabus/import', admin, json({limit: '4mb'}), async (req, res) => {
+    const {programme, days} = schemas.syllabusImport.parse(req.body)
+    await Lesson.db.transaction(async session => {
+      const plan = await Programme.findById(programme).session(session)
+      if (!plan) fail(400, 'Programme does not exist')
+      const outside = days.find(row => row.date < plan.start || row.date > plan.end)
+      if (outside) fail(400, `Day ${outside.day} must fall within the programme dates`)
+      const existing = await Lesson.findOne({programme, day: {$in: days.map(row => row.day)}}).session(session)
+      if (existing) fail(409, `Day ${existing.day} already exists for this programme`)
+      await Lesson.insertMany(days.map(row => ({...row, programme})), {session})
+    })
+    res.status(201).json({count: days.length})
+  })
+
   app.get('/api/options', async (req, res) => {
     const isAdmin = req.user.role === 'admin'
     const programmes = await Programme.find(isAdmin ? {} : {trainers: req.user._id}).sort({name: 1}).lean()

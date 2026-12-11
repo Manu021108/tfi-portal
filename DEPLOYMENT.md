@@ -11,7 +11,7 @@ See [Atlas Free limits](https://www.mongodb.com/docs/atlas/reference/free-shared
 
 ## 2. Initialize the production administrator
 
-1. In a private local `backend/.env`, set the production Atlas URI, `DB_NAME=tfi_production`, `ADMIN_NAME`, `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters. Use an IP on the Atlas access list.
+1. In a private local `backend/.env`, set the production Atlas URI, `DB_NAME=tfi_production`, `ADMIN_NAME`, `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 8 characters. Use an IP on the Atlas access list.
 2. Run `npm ci` and `npm run seed` in `backend/` once. Use a strong generated password and share it through your organization's approved credential channel. Use **Change password** after sign-in if the initial password was shared.
 3. Remove the bootstrap account values from the local environment file. The running Render service needs only the API environment below.
 

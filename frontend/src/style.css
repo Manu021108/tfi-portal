@@ -190,6 +190,15 @@ dialog::backdrop { background: #27161dcc; }
 .choices { display: flex; flex-wrap: wrap; gap: 9px 15px; border: 1px solid var(--line); border-radius: 8px; padding: 9px; }
 .choices .check { font-weight: 450; }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; padding-top: 5px; }
+.syllabus-import { width: min(95vw, 700px); }
+.syllabus-import input[type="file"] { width: 100%; }
+.import-hint { margin: 0; color: var(--muted); font-size: 13px; }
+.import-day { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; min-width: 0; }
+.import-day legend { padding: 0 4px; }
+.import-day-dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; }
+.pdf-preview { display: grid; justify-items: start; gap: 10px; min-width: 0; width: 100%; }
+.pdf-preview-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pdf-preview canvas { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 .details { display: grid; grid-template-columns: minmax(80px,1fr) minmax(120px,2.1fr); gap: 7px 10px; background: #faf7f7; border-radius: 8px; padding: 11px; font-size: 12px; }
 dt { font-weight: 650; }
 dd { overflow-wrap: anywhere; white-space: pre-wrap; }

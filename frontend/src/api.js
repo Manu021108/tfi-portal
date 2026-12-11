@@ -13,10 +13,11 @@ export const queryString = values => {
 
 export async function request(path, {token, body, method = 'GET', signal, file = false} = {}) {
   const headers = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const binary = body instanceof Blob
+  if (body !== undefined) headers['Content-Type'] = binary ? body.type : 'application/json'
   if (token) headers.Authorization = 'Bearer ' + token
   const response = await fetch(base + '/api' + path, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal
+    method, headers, body: binary ? body : JSON.stringify(body), signal
   })
   if (!response.ok) {
     if (response.status === 401 && token) sessionEnded(token)

@@ -13,7 +13,7 @@ A React, Vite and Tailwind CSS frontend backed by Express and MongoDB. The porta
 
 ## Run locally
 
-Use Node.js 22 LTS (22.12 or later) and npm. Start a local MongoDB instance on port 27017, or provision an Atlas database for local development using the deployment guide.
+Use Node.js 22 LTS (22.13 or later) and npm. Start a local MongoDB instance on port 27017, or provision an Atlas database for local development using the deployment guide.
 
 1. Set up the backend.
 
@@ -26,7 +26,7 @@ Use Node.js 22 LTS (22.12 or later) and npm. Start a local MongoDB instance on p
 
    Enter the generated value as `JWT_SECRET` in `backend/.env`. The example uses `MONGODB_URI=mongodb://127.0.0.1:27017` and `DB_NAME=tfi_local`.
 
-2. Set `ADMIN_NAME`, `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters in `backend/.env`. Create the first administrator and run Express.
+2. Set `ADMIN_NAME`, `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 8 characters in `backend/.env`. Create the first administrator and run Express.
 
    ```sh
    npm run seed
@@ -49,6 +49,14 @@ Use Node.js 22 LTS (22.12 or later) and npm. Start a local MongoDB instance on p
 2. Sign in as that trainer. Open **Attendance** and select **Check in**.
 3. Open **Day-wise syllabus**, select **Record topics taught** for an assigned day, and save the daily report. Reports open on the scheduled day. Submit any training feedback under **Feedback**, then select **Check out** under **Attendance** when you finish.
 4. Sign back in as admin to review **Attendance**, **Syllabus progress**, **Daily reports** and **Feedback**. Open **College summaries** for DPR figures, or export filtered data from the monitoring screens.
+
+### Import a syllabus from PDF
+
+As an administrator, open **Day-wise syllabus → Upload syllabus PDF**. Choose a programme and a PDF with selectable text and headings such as `Day 1` and `Day 2`. Use `Topics:`, `Practicals:`, and `Assignment:` to label sections. Dates can be written as `YYYY-MM-DD` or `DD/MM/YYYY`. When dates are absent, the preview suggests consecutive dates starting from the programme start.
+
+Review or correct the preview, then save the days together. Existing day numbers are protected from overwrite. PDF imports use MongoDB transactions, available on Atlas and on local replica sets.
+
+Select **Save PDF for trainers** to publish the original document to the programme, including scans whose days could not be extracted. Assigned trainers can preview or download it under **Day-wise syllabus → View syllabus PDF**. Saving another PDF replaces the previous one for that programme.
 
 ## Attendance and reporting rules
 

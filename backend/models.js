@@ -18,6 +18,7 @@ export const Programme = model('Programme', {
   name: String, college: ref('College'), batch: ref('Batch'), start: String, end: String,
   trainers: [ref('User')], description: String
 }, [[{trainers: 1}], [{college: 1}]])
+export const SyllabusPdf = model('SyllabusPdf', {data: {type: Buffer, required: true}})
 export const Lesson = model('Lesson', {
   programme: ref('Programme'), day: Number, date: String, topics: String, practical: String, assignment: String
 }, [[{programme: 1, day: 1}, {unique: true}]])
@@ -44,5 +45,5 @@ export const Session = model('Session', {
     [{user: 1, role: 1}, {unique: true, partialFilterExpression: {role: 'trainer-auth'}}],
     [{user: 1, date: 1, dailyAttendance: 1}, {unique: true, partialFilterExpression: {dailyAttendance: true}}],
     [{retireAt: 1}, {expireAfterSeconds: 0}]])
-export const models = [User, College, Department, Batch, Programme, Lesson, Report, Feedback, Session]
+export const models = [User, College, Department, Batch, Programme, SyllabusPdf, Lesson, Report, Feedback, Session]
 export const istDay = (date = new Date()) => new Date(date.getTime() + 19800000).toISOString().slice(0, 10)

@@ -117,7 +117,7 @@ export function Modal({definition, close, submit}) {
             </select> : type === 'checkbox' ? <input type="checkbox" checked={Boolean(value)} onChange={e => change(key,e.target.checked)} />
                 : <input type={type} value={value} required={!optional} min={min} max={max} readOnly={readOnly}
                   autoComplete={key === 'current' ? 'current-password' : type === 'password' ? 'new-password' : undefined}
-                  minLength={type === 'password' && key === 'password' ? 12 : undefined}
+                  minLength={type === 'password' && key === 'password' ? 8 : undefined}
                   maxLength={type === 'password' ? 256 : type === 'text' ? 160 : undefined}
                   onChange={e => change(key,type === 'number' && e.target.value !== '' ? e.target.valueAsNumber : e.target.value)} />}
         </label>

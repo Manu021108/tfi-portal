@@ -186,6 +186,45 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     await post('/password',mentorToken,{current:testPassword,password:'MyNewTFIPassword!26'},204)
     await call('/me',{token:mentorToken,status:401})
     await login('mentor',401)
-    await login('mentor',200,'MyNewTFIPassword!26')
+    mentorToken = (await login('mentor',200,'MyNewTFIPassword!26')).token
+  })
+
+  await t.test('Syllabus import validates and saves the whole batch', async () => {
+    const day = {date: lesson.date, topics:'Team exercises', practical:'Lab', assignment:'Practice'}
+    const days = [{...day, day:2}, {...day, day:3}]
+    const importDays = (rows, status, token = adminToken) => post('/syllabus/import', token, {
+      programme: programme._id, days: rows
+    }, status)
+    const list = () => call('/syllabus?programme=' + programme._id,{token:adminToken})
+    await importDays(days,403,trainerToken)
+    await importDays([days[0],days[0]],400)
+    await importDays([days[0],{...days[1],date:'2000-01-01'}],400)
+    await importDays([days[0],{...day,day:1}],409)
+    assert.equal((await list()).total,1)
+    assert.deepEqual(await importDays(days,201),{count:2})
+    await importDays(days,409)
+    const records = await list()
+    assert.deepEqual(records.items.map(row => row.day),[1,2,3])
+  })
+
+  await t.test('Assigned trainers can retrieve the original syllabus PDF', async () => {
+    const path = '/programmes/' + programme._id + '/syllabus-pdf'
+    const original = Buffer.from('%PDF-1.4\n', 'ascii')
+    const upload = (body, token) => fetch(base + path, {
+      method:'PUT', headers:{'Authorization':'Bearer ' + token, 'Content-Type':'application/pdf'}, body
+    })
+    const download = token => fetch(base + path, {headers:{Authorization:'Bearer ' + token}})
+    assert.equal((await download(trainerToken)).status,404)
+    assert.equal((await upload(original,trainerToken)).status,403)
+    assert.equal((await upload('Invalid PDF',adminToken)).status,400)
+    assert.equal((await upload(original,adminToken)).status,204)
+    assert.equal((await download(mentorToken)).status,404)
+    const result = await download(trainerToken)
+    assert.equal(result.status,200)
+    assert.match(result.headers.get('content-type'),/^application\/pdf/)
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()),original)
+    const replacement = Buffer.from('%PDF-1.5\n', 'ascii')
+    assert.equal((await upload(replacement,adminToken)).status,204)
+    assert.deepEqual(Buffer.from(await (await download(trainerToken)).arrayBuffer()),replacement)
   })
 })
