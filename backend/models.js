@@ -20,7 +20,7 @@ export const Programme = model('Programme', {
 }, [[{trainers: 1}], [{college: 1}]])
 export const SyllabusPdf = model('SyllabusPdf', {data: {type: Buffer, required: true}})
 export const Lesson = model('Lesson', {
-  programme: ref('Programme'), day: Number, date: String, topics: String, practical: String, assignment: String
+  programme: ref('Programme'), addedBy: ref('User', false), day: Number, date: String, topics: String, practical: String, assignment: String
 }, [[{programme: 1, day: 1}, {unique: true}]])
 export const Report = model('Report', {
   programme: ref('Programme'), lesson: ref('Lesson'), trainer: ref('User'), date: String,

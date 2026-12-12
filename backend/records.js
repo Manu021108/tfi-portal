@@ -143,6 +143,11 @@ export function registerRecords(app) {
             {[resource === 'syllabus' ? 'topics' : 'name']: search})
         }
         const result = await page(model, query, f, resource === 'syllabus' ? {date: 1, day: 1, _id: 1} : undefined)
+        if (resource === 'syllabus' && canManageWorkspace(req.user)) {
+          const reports = await Report.find({lesson: {$in: result.items.map(x => x._id)}})
+            .select('lesson trainer topics practical').lean()
+          result.items = result.items.map(item => ({...item, reports: reports.filter(r => r.lesson.equals(item._id))}))
+        }
         if (resource === 'syllabus' && req.user.role === 'trainer') {
           const reports = await Report.find({trainer: req.user._id, lesson: {$in: result.items.map(x => x._id)}}).lean()
           const byLesson = new Map(reports.map(x => [String(x.lesson), x]))
@@ -173,6 +178,25 @@ export function registerRecords(app) {
       res.json(resource === 'trainers' ? publicUser(saved) : saved)
     })
   }
+
+  app.post('/api/taught', trainer, async (req, res) => {
+    const {programme, day, date, topics, practical} = schemas.taught.parse(req.body)
+    const assigned = await Programme.findOne({_id:programme, trainers:req.user._id})
+    if (!assigned) fail(404, 'Assigned programme not found')
+    if (date < assigned.start || date > assigned.end || date > istDay())
+      fail(400, 'Choose a programme date up to today (IST)')
+    const lesson = await Lesson.findOneAndUpdate({programme, day}, {
+      $setOnInsert:{programme, day, date, topics, practical, assignment:'', addedBy:req.user._id}
+    }, {upsert:true, returnDocument:'after'})
+    if (lesson.date !== date) fail(409, 'Day ' + day + ' is scheduled for ' + lesson.date)
+    const key = {lesson:lesson._id, trainer:req.user._id}
+    const result = await Report.updateOne(key, {$setOnInsert:{
+      ...key, programme, date, topics, practical, status:'completed',
+      participation:0, assignment:'', summary:'', challenges:''
+    }}, {upsert:true})
+    if (!result.upsertedCount) fail(409, 'This day already has a report. Use Edit report in Day-wise syllabus.')
+    res.status(201).json({lesson:lesson._id})
+  })
 
   app.put('/api/reports/:lesson', trainer, async (req, res) => {
     const value = schemas.report.parse(req.body)

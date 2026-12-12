@@ -18,6 +18,7 @@ export const schemas = {
     name: line, college: id, batch: id, trainers: z.array(id).max(100), start: day, end: day, description: long
   }).refine(x => x.start <= x.end && new Set(x.trainers).size === x.trainers.length, 'Check programme dates and trainer selections'),
   syllabus: syllabusDay.extend({programme: id}),
+  taught: syllabusDay.omit({assignment:true}).extend({programme:id}),
   syllabusImport: z.object({programme: id, days: z.array(syllabusDay).min(1).max(200)})
     .refine(value => new Set(value.days.map(row => row.day)).size === value.days.length, {
       path: ['days'], message: 'Each day number must appear once'

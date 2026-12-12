@@ -91,6 +91,19 @@ const planDetails = row => [
   ['Planned date (IST)',date(row.date)],['Planned topics',row.topics],
   ['Planned practicals',row.practical],['Planned assignment',row.assignment]
 ]
+export function taughtForm(options) {
+  return {
+    title:'Add taught syllabus', action:'Save as completed', path:'/taught',
+    success:'Taught syllabus saved. You can add attendance counts and notes using Edit report.',
+    initial:{date:todayInIndia(), programme:options.programmes.length === 1 ? options.programmes[0]._id : ''},
+    fields:[
+      pick('programme','Programme',toOptions(options.programmes)),
+      number('day','Day number',1,1000), dateField('date','Training date (IST)'),
+      textArea('topics','Topics taught',false), textArea('practical','Practicals conducted (optional)')
+    ]
+  }
+}
+
 function reportForm(row, options) {
   const programme = options.programmes.find(x => x._id === row.programme)
   const batch = options.batches.find(x => x._id === programme?.batch)
@@ -163,7 +176,12 @@ export function columnsFor(key, options, isAdmin, open) {
     ],
     syllabus: [
       programmeColumn,['Day',x => title('Day ' + x.day)],['Date (IST)',x => date(x.date)],
-      ['Topics',x => small(x.topics)],['Practicals',x => small(x.practical)],['Assignment',x => small(x.assignment)],
+      ['Added by trainer',x => (isAdmin ? x.reports ?? [] : x.report ? [x.report] : []).map(report =>
+        <div key={report._id}><strong>{isAdmin ? trainer(report) : 'You'}</strong>
+          <div>Topics taught {small(report.topics)}</div>
+          <div>Practicals {small(report.practical)}</div></div>)],
+      ['Planned topics',x => x.addedBy ? 'Trainer-added day' : small(x.topics)],
+      ['Planned practicals',x => small(x.addedBy ? '' : x.practical)],['Assignment',x => small(x.assignment)],
       ...(!isAdmin ? [
         ['Status',x => <Status value={x.report?.status ?? 'pending'}/>],
         ['Actions',x => x.date > todayInIndia()

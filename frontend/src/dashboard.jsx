@@ -2,7 +2,7 @@ import React from 'react'
 import { ArrowRight, ArrowUpRight, BookOpen, Building2, CalendarDays, CheckCircle2, ClipboardList, Clock3, UsersRound } from 'lucide-react'
 import { date, hours } from './api'
 import { Status } from './ui'
-import { reportDetails } from './catalog'
+import { reportDetails, taughtForm } from './catalog'
 
 const indianDay = new Intl.DateTimeFormat('en-IN', {
   timeZone:'Asia/Kolkata', weekday:'long', day:'numeric', month:'long', year:'numeric'
@@ -56,6 +56,13 @@ export function Dashboard({data, options, admin, user, navigate, open}) {
           {admin ? 'Review daily reports' : 'Open day-wise syllabus'} <ArrowRight size={16}/></button>
       </div>
     </section>
+    {!admin && <section className="card panel panel-head">
+      <div><h2>Taught syllabus</h2><p>{options.programmes.length
+        ? 'Record topics and practicals for a completed training day.'
+        : 'A programme assignment is required to record a day.'}</p></div>
+      <button className="button primary" disabled={!options.programmes.length}
+        onClick={() => open(taughtForm(options))}>Add taught syllabus</button>
+    </section>}
     <div className="metrics">{metrics.map(([label,value,detail,Icon,href],index) =>
       <button className="metric card" key={label} onClick={() => navigate(href)}>
         <div className="metric-top"><span className="metric-icon" style={{background: colors[index]}}><Icon size={20}/></span><ArrowUpRight className="metric-arrow" size={17}/></div>

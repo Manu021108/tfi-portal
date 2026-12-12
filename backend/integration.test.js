@@ -207,6 +207,23 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     assert.deepEqual(records.items.map(row => row.day),[1,2,3])
   })
 
+  await t.test('Trainer records taught work for planned and new days', async () => {
+    const entry = {programme:programme._id, day:2, date:lesson.date, topics:'Routing', practical:'Build an API'}
+    await post('/taught',mentorToken,entry,404)
+    await post('/taught',trainerToken,{...entry,topics:' '},400)
+    await post('/taught',trainerToken,{...entry,date:istDay()},409)
+    await post('/taught',trainerToken,entry)
+    await post('/taught',trainerToken,{...entry,topics:'Replacement'},409)
+    await post('/taught',trainerToken,{...entry,day:4})
+    const path = '/syllabus?programme=' + programme._id
+    const rows = (await call(path,{token:trainerToken})).items
+    assert.equal(rows.find(x => x.day === 2).topics,'Team exercises')
+    assert.equal(rows.find(x => x.day === 2).report.topics,entry.topics)
+    assert.equal(rows.find(x => x.day === 4).report.practical,entry.practical)
+    const adminRows = (await call(path,{token:adminToken})).items
+    assert.equal(adminRows.find(x => x.day === 4).reports[0].topics,entry.topics)
+  })
+
   await t.test('Assigned trainers can retrieve the original syllabus PDF', async () => {
     const path = '/programmes/' + programme._id + '/syllabus-pdf'
     const original = Buffer.from('%PDF-1.4\n', 'ascii')

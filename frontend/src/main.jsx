@@ -249,6 +249,7 @@ function Portal({token,user,onExit}) {
     if (definition.path === '/password') return onExit('Password changed. Sign in with your new password.')
     setModal(null)
     setRevision(value => value + 1)
+    if (definition.path === '/taught') navigate('syllabus')
     notify(definition.success ?? 'Changes saved.')
   }
   const userInitials = user.name.split(/\s+/).slice(0,2).map(x => x[0]).join('').toUpperCase()
