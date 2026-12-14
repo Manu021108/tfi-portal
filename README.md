@@ -54,11 +54,11 @@ The first administrator can open their account menu and choose **Create manager*
 
 ### Import a syllabus from PDF
 
-As an administrator, open **Day-wise syllabus → Upload syllabus PDF**. Choose a programme, a batch and a PDF with selectable text and headings such as `Day 1` and `Day 2`. Use `Topics:`, `Practicals:`, and `Assignment:` to label sections. Dates can be written as `YYYY-MM-DD` or `DD/MM/YYYY`. When dates are absent, the preview suggests consecutive dates starting from the programme start.
+As an administrator, open **Day-wise syllabus → Upload syllabus PDF**. Choosing a programme selects all its batches. Uncheck any sections to exclude, then choose a PDF with selectable text and headings such as `Day 1` and `Day 2`. Use `Topics:`, `Practicals:`, and `Assignment:` to label sections. Dates can be written as `YYYY-MM-DD` or `DD/MM/YYYY`. When dates are absent, the preview suggests consecutive dates starting from the programme start.
 
 Review or correct the preview, then save the days together. Existing day numbers are protected from overwrite. PDF imports use MongoDB transactions, available on Atlas and on local replica sets.
 
-Select **Save PDF for trainers** to publish the original document to the selected batch, including scans whose days could not be extracted. Assigned trainers can preview or download it under **Day-wise syllabus → View syllabus PDF**. Saving another PDF replaces the previous one for that batch.
+Select **Save PDF for trainers** to publish the original document to all selected batches, including scans whose days could not be extracted. Assigned trainers can preview or download it under **Day-wise syllabus → View syllabus PDF**. Saving replaces the previous PDF in each selected batch. Saving to multiple batches requires a MongoDB replica set or Atlas.
 
 ## Attendance and reporting rules
 

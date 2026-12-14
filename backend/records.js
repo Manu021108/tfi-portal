@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt'
 import { json, raw } from 'express'
 import { User, College, Department, Batch, Programme, SyllabusPdf, Lesson, Report, Feedback, istDay } from './models.js'
-import { id, schemas, trainerEdit } from './validation.js'
+import { batchSelection, id, schemas, trainerEdit } from './validation.js'
 import { admin, trainer, fail, publicUser, canManageWorkspace, canCreateManagers } from './auth.js'
 
 export const resources = {
@@ -34,6 +34,11 @@ function selectedBatch(programme, requested) {
   const batch = requested ?? (programme.batches.length === 1 ? programme.batches[0] : undefined)
   if (!batch || !programme.batches.some(id => same(id, batch))) fail(400, 'Select a batch assigned to this programme')
   return batch
+}
+
+function selectedBatches(plan, requested) {
+  const ids = Array.isArray(requested) ? requested : [requested]
+  return [...new Set(ids.map(value => selectedBatch(plan,value)))]
 }
 
 async function validateLinks(resource, value, previous) {
@@ -90,8 +95,14 @@ export function registerRecords(app) {
       fail(400, 'Choose a valid PDF file')
     }
     const plan = await requireRef(Programme, programme, 'Programme')
-    const batch = selectedBatch(plan, id.optional().parse(req.query.batch))
-    await SyllabusPdf.updateOne({programme, batch}, {$set:{data}}, {upsert:true})
+    const batches = selectedBatches(plan, batchSelection.parse(req.query.batch))
+    const save = async session => {
+      for (const batch of batches) {
+        await SyllabusPdf.updateOne({programme, batch}, {$set:{data}}, {upsert:true, session})
+      }
+    }
+    if (batches.length === 1) await save()
+    else await SyllabusPdf.db.transaction(save)
     res.sendStatus(204)
   })
 
@@ -110,12 +121,17 @@ export function registerRecords(app) {
     await Lesson.db.transaction(async session => {
       const plan = await Programme.findById(programme).session(session)
       if (!plan) fail(400, 'Programme does not exist')
-      const batch = selectedBatch(plan, requested)
+      const batches = selectedBatches(plan, requested)
       const outside = days.find(row => row.date < plan.start || row.date > plan.end)
       if (outside) fail(400, `Day ${outside.day} must fall within the programme dates`)
-      const existing = await Lesson.findOne({programme, batch, day: {$in: days.map(row => row.day)}}).session(session)
-      if (existing) fail(409, `Day ${existing.day} already exists for this batch`)
-      await Lesson.insertMany(days.map(row => ({...row, programme, batch})), {session})
+      const existing = await Lesson.findOne({programme, batch:{$in:batches}, day: {$in: days.map(row => row.day)}}).session(session)
+      if (existing) {
+        const conflict = await Batch.findById(existing.batch).session(session)
+        fail(409, 'Day ' + existing.day + ' already exists for ' + conflict.name + '. No days were imported.')
+      }
+      for (const batch of batches) {
+        await Lesson.insertMany(days.map(row => ({...row, programme, batch})), {session})
+      }
     })
     res.status(201).json({count: days.length})
   })

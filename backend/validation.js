@@ -8,6 +8,7 @@ export const password = z.string().min(8).refine(value => Buffer.byteLength(valu
 export const email = z.email().max(254).transform(value => value.toLowerCase())
 const account = z.object({ name: line, email, active: z.boolean().default(true), password })
 const syllabusDay = z.object({day: z.number().int().min(1).max(1000), date: day, topics: long.min(1), practical: long, assignment: long})
+export const batchSelection = z.union([id,z.array(id).min(1)]).optional()
 export const schemas = {
   trainers: account,
   managers: account.pick({name: true, email: true, password: true}),
@@ -21,7 +22,7 @@ export const schemas = {
     .refine(x => x.start <= x.end && new Set(x.trainers).size === x.trainers.length, 'Check programme dates and trainer selections'),
   syllabus: syllabusDay.extend({programme: id, batch:id.optional()}),
   taught: syllabusDay.omit({assignment:true}).extend({programme:id, batch:id.optional()}),
-  syllabusImport: z.object({programme: id, batch:id.optional(), days: z.array(syllabusDay).min(1).max(200)})
+  syllabusImport: z.object({programme: id, batch:batchSelection, days: z.array(syllabusDay).min(1).max(200)})
     .refine(value => new Set(value.days.map(row => row.day)).size === value.days.length, {
       path: ['days'], message: 'Each day number must appear once'
     }),

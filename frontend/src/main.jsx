@@ -181,12 +181,12 @@ function Records({tab, initialFilters, options, admin, token, revision, open, no
     {data && <Table columns={columnsFor(tab,options,admin,open)} result={data}
       setPage={page => setFilters(current => ({...current,page}))}/>}
     {viewingPdf && <SyllabusPdfViewer {...{options,token}} initialProgramme={filters.programme} initialBatch={filters.batch} close={() => setViewingPdf(false)}/>}
-    {importing && <SyllabusImport {...{options, token}} initialProgramme={filters.programme} initialBatch={filters.batch} close={() => setImporting(false)}
-      imported={(programme,count,batch) => {
+    {importing && <SyllabusImport {...{options, token}} initialProgramme={filters.programme} close={() => setImporting(false)}
+      imported={(programme,count,batches) => {
         setImporting(false)
-        setFilters({programme,batch,page:1})
+        setFilters({programme,batch:batches.length === 1 ? batches[0] : '',page:1})
         refresh()
-        notify(`Imported ${count} syllabus ${count === 1 ? 'day' : 'days'}.`)
+        notify(`Imported ${count} syllabus ${count === 1 ? 'day' : 'days'} for ${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}.`)
       }}/>}
   </section>
 }

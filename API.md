@@ -21,8 +21,8 @@ Managers can use the same training workspace endpoints as administrators. Only t
 | GET `/attendance` | Authenticated | Attendance shifts with recorded and effective times, shift minutes and daily total |
 | GET `/attendance/current` | Trainer | Today's attendance in IST, as `{_id, login, logout}` or `null` |
 | POST `/taught` | Assigned trainer | Record `{programme, batch, day, date, topics, practical}` for one batch. Returns 201 with `{lesson}`. |
-| POST `/syllabus/import` | Admin or manager | Import up to 200 syllabus days for one batch from `{programme, batch, days}`. Each day has `day`, `date`, `topics`, `practical`, and `assignment`. Returns 201 with `{count}`. |
-| PUT `/programmes/:id/syllabus-pdf?batch=:batchId` | Admin or manager | Save or replace the original document using a raw `application/pdf` body up to 10 MB. Returns 204. |
+| POST `/syllabus/import` | Admin or manager | Import up to 200 syllabus days for each selected batch from `{programme, batch, days}` where `batch` is an ID or an array of IDs. Each day has `day`, `date`, `topics`, `practical`, and `assignment`. Returns 201 with `{count}`. |
+| PUT `/programmes/:id/syllabus-pdf?batch=:batchId` | Admin or manager | Repeat the `batch` parameter for multiple batches. Save or replace the original document using a raw `application/pdf` body up to 10 MB. Returns 204. |
 | GET `/programmes/:id/syllabus-pdf?batch=:batchId` | Admin, manager or assigned trainer | Download the original PDF for the selected batch. |
 | POST `/attendance/check-in` | Trainer | Create or return today's open attendance record; returns 409 after check-out |
 | POST `/attendance/:id/check-out` | Trainer | Close the trainer's shift for today and return 204 |

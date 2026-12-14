@@ -286,9 +286,23 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     const other = (await Programme.findById(programme._id)).batches[1]
     const otherPdf = await fetch(base + path.replace(batch._id,other),{headers:{Authorization:'Bearer ' + trainerToken}})
     assert.equal(otherPdf.status,404)
+    const selection = [batch._id,String(other)]
+    const importDays = (day,status) => post('/syllabus/import',adminToken,{
+      programme:programme._id, batch:selection,
+      days:[{day,date:istDay(),topics:'Shared plan',practical:'Lab',assignment:''}]
+    },status)
+    await importDays(4,409)
+    assert.equal(await Lesson.countDocuments({programme:programme._id,day:4}),1)
+    await importDays(5,201)
+    assert.equal(await Lesson.countDocuments({programme:programme._id,day:5}),2)
+    const bulk = await fetch(base + path + '&batch=' + other, {
+      method:'PUT', headers:{Authorization:'Bearer ' + adminToken,'Content-Type':'application/pdf'}, body:original
+    })
+    assert.equal(bulk.status,204)
     const replacement = Buffer.from('%PDF-1.5\n', 'ascii')
     assert.equal((await upload(replacement,adminToken)).status,204)
     assert.deepEqual(Buffer.from(await (await download(trainerToken)).arrayBuffer()),replacement)
+    assert.deepEqual(Buffer.from((await SyllabusPdf.findOne({programme:programme._id,batch:other})).data),original)
   })
 
   await t.test('Only the first administrator can create manager accounts', async () => {
