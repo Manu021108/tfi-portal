@@ -3,11 +3,12 @@ import { X } from 'lucide-react'
 import { date, request } from './api'
 import { readSyllabusPdf } from './syllabus-pdf'
 import { SyllabusPdfPreview } from './syllabus-preview'
-import { ErrorText } from './ui'
+import { batchLabel, ErrorText } from './ui'
 
-export function SyllabusImport({options, token, initialProgramme, close, imported}) {
+export function SyllabusImport({options, token, initialProgramme, initialBatch, close, imported}) {
   const dialog = useRef(null)
   const [programmeId,setProgrammeId] = useState(initialProgramme || '')
+  const [batch,setBatch] = useState(initialProgramme && initialBatch || '')
   const [file,setFile] = useState(null)
   const [days,setDays] = useState(null)
   const [busy,setBusy] = useState('')
@@ -34,9 +35,9 @@ export function SyllabusImport({options, token, initialProgramme, close, importe
         setDays(await readSyllabusPdf(file, programme.start))
       } else {
         const result = await request('/syllabus/import', {
-          method:'POST', token, body:{programme:programmeId, days}
+          method:'POST', token, body:{programme:programmeId, batch, days}
         })
-        imported(programmeId, result.count)
+        imported(programmeId, result.count, batch)
       }
     } catch (failure) {
       setError(failure.name === 'PasswordException' ? 'Unlock the PDF before importing it.' : failure.message)
@@ -51,7 +52,7 @@ export function SyllabusImport({options, token, initialProgramme, close, importe
     setError('')
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error('Choose a PDF no larger than 10 MB.')
-      await request('/programmes/' + programmeId + '/syllabus-pdf', {
+      await request('/programmes/' + programmeId + '/syllabus-pdf?batch=' + batch, {
         method:'PUT', token, body:new Blob([file], {type:'application/pdf'})
       })
       setSaved(true)
@@ -74,6 +75,7 @@ export function SyllabusImport({options, token, initialProgramme, close, importe
       <label>Programme
         <select value={programmeId} onChange={event => {
           setProgrammeId(event.target.value)
+          setBatch('')
           setSaved(false)
         }} disabled={!!busy || !!days} required>
           <option value="">Select programme</option>
@@ -82,6 +84,13 @@ export function SyllabusImport({options, token, initialProgramme, close, importe
           </option>)}
         </select>
       </label>
+      {programme && <label>Batch
+        <select value={batch} required disabled={!!busy} onChange={event => {setBatch(event.target.value); setSaved(false)}}>
+          <option value="">Select batch</option>
+          {options.batches.filter(item => programme.batches.includes(item._id)).map(item =>
+            <option key={item._id} value={item._id}>{batchLabel(options,item)}</option>)}
+        </select>
+      </label>}
       {programme && <p className="import-hint">{date(programme.start)} to {date(programme.end)}</p>}
       {!days ? <>
         <label>Syllabus PDF
@@ -120,7 +129,7 @@ export function SyllabusImport({options, token, initialProgramme, close, importe
           setSaved(false)
           setError('')
         }}>Choose another PDF</button>}
-        <button type="button" className="button secondary" disabled={!!busy || !programme || !file || saved} onClick={savePdf}>
+        <button type="button" className="button secondary" disabled={!!busy || !programme || !batch || !file || saved} onClick={savePdf}>
           {busy === 'save' ? 'Saving PDF…' : 'Save PDF for trainers'}
         </button>
         <button type="submit" className="button primary" disabled={!!busy || !programme || !file}>

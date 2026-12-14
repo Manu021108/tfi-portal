@@ -129,8 +129,8 @@ function AttendanceControls({token, revision, refresh}) {
   </div>
 }
 
-function Records({tab, options, admin, token, revision, open, notify, navigate, refresh}) {
-  const [filters, setFilters] = useState({page:1})
+function Records({tab, initialFilters, options, admin, token, revision, open, notify, navigate, refresh}) {
+  const [filters, setFilters] = useState({page:1,...initialFilters})
   const [exporting, setExporting] = useState(false)
   const [importing, setImporting] = useState(false)
   const [viewingPdf, setViewingPdf] = useState(false)
@@ -139,7 +139,7 @@ function Records({tab, options, admin, token, revision, open, notify, navigate, 
   const add = (admin || tab === 'feedback') && addLabel(tab)
 
   function change(key,value) {
-    setFilters(current => ({...current,[key]:value,...(key === 'college' && {programme:''}),page:1}))
+    setFilters(current => ({...current,[key]:value,...(key === 'college' && {programme:'',batch:''}),...(key === 'programme' && {batch:''}),page:1}))
   }
   async function download() {
     setExporting(true)
@@ -180,11 +180,11 @@ function Records({tab, options, admin, token, revision, open, notify, navigate, 
     {error && <div className="table-error"><ErrorText message={error}/></div>}
     {data && <Table columns={columnsFor(tab,options,admin,open)} result={data}
       setPage={page => setFilters(current => ({...current,page}))}/>}
-    {viewingPdf && <SyllabusPdfViewer {...{options,token}} initialProgramme={filters.programme} close={() => setViewingPdf(false)}/>}
-    {importing && <SyllabusImport {...{options, token}} initialProgramme={filters.programme} close={() => setImporting(false)}
-      imported={(programme,count) => {
+    {viewingPdf && <SyllabusPdfViewer {...{options,token}} initialProgramme={filters.programme} initialBatch={filters.batch} close={() => setViewingPdf(false)}/>}
+    {importing && <SyllabusImport {...{options, token}} initialProgramme={filters.programme} initialBatch={filters.batch} close={() => setImporting(false)}
+      imported={(programme,count,batch) => {
         setImporting(false)
-        setFilters({programme,page:1})
+        setFilters({programme,batch,page:1})
         refresh()
         notify(`Imported ${count} syllabus ${count === 1 ? 'day' : 'days'}.`)
       }}/>}
@@ -206,7 +206,9 @@ function Portal({token,user,onExit}) {
     const key = window.location.hash.slice(1)
     return allowed(key) ? key : 'dashboard'
   }
+  const [savedBatch,setSavedBatch] = useState(null)
   const [tab,setTab] = useState(currentTab)
+  useEffect(() => { if (tab !== 'syllabus') setSavedBatch(null) }, [tab])
   const [menu,setMenu] = useState(false)
   const [account,setAccount] = useState(false)
   const [modal,setModal] = useState(null)
@@ -249,7 +251,10 @@ function Portal({token,user,onExit}) {
     if (definition.path === '/password') return onExit('Password changed. Sign in with your new password.')
     setModal(null)
     setRevision(value => value + 1)
-    if (definition.path === '/taught') navigate('syllabus')
+    if (definition.path === '/taught') {
+      setSavedBatch({programme:payload.programme, batch:payload.batch})
+      navigate('syllabus')
+    }
     notify(definition.success ?? 'Changes saved.')
   }
   const userInitials = user.name.split(/\s+/).slice(0,2).map(x => x[0]).join('').toUpperCase()
@@ -312,7 +317,7 @@ function Portal({token,user,onExit}) {
         {options.error && <ErrorText message={options.error}/>}
         {options.data && (tab === 'dashboard'
           ? <Overview {...{options:options.data,admin,token,user,revision,open:setModal,navigate}}/>
-          : <Records key={tab} {...{tab,options:options.data,admin,token,revision,open:setModal,notify,navigate,refresh}}/>)}
+          : <Records key={tab} initialFilters={tab === 'syllabus' ? savedBatch : null} {...{tab,options:options.data,admin,token,revision,open:setModal,notify,navigate,refresh}}/>)}
         <footer className="page-footer"><span>Techno Future India</span><span>Learn Today, Lead Tomorrow</span></footer>
       </main>
     </div>

@@ -4,8 +4,8 @@ import { once } from 'node:events'
 import test from 'node:test'
 import mongoose from 'mongoose'
 import { createApp } from './app.js'
-import { connect } from './config.js'
-import { Report, User, istDay } from './models.js'
+import { connect, migrateProgrammeBatches } from './config.js'
+import { Programme, Lesson, Report, SyllabusPdf, User, istDay } from './models.js'
 import { seedTestFixtures, testPassword } from './test-fixtures.js'
 
 const uri = process.env.TEST_MONGODB_URI
@@ -26,6 +26,24 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     } finally {
       await mongoose.disconnect()
     }
+  })
+  await t.test('Existing single-batch data migrates once without changing lesson links', async () => {
+    const batch = new mongoose.Types.ObjectId()
+    const {insertedId:programme} = await Programme.collection.insertOne({batch})
+    const {insertedId:lesson} = await Lesson.collection.insertOne({programme,day:1})
+    await Report.collection.insertOne({programme,lesson})
+    await SyllabusPdf.collection.insertOne({_id:programme,data:Buffer.from('legacy')})
+    await Lesson.collection.createIndex({programme:1,day:1},{unique:true})
+    await migrateProgrammeBatches()
+    await migrateProgrammeBatches()
+    assert.deepEqual((await Programme.findById(programme).lean()).batches,[batch])
+    assert.ok((await Lesson.findById(lesson)).batch.equals(batch))
+    assert.ok((await Report.findOne({lesson})).batch.equals(batch))
+    assert.equal((await SyllabusPdf.findOne({programme,batch})).data.toString(),'legacy')
+    await SyllabusPdf.deleteOne({programme,batch})
+    await Report.deleteOne({lesson})
+    await Lesson.deleteOne({_id:lesson})
+    await Programme.deleteOne({_id:programme})
   })
   await seedTestFixtures()
   await seedTestFixtures()
@@ -224,8 +242,33 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     assert.equal(adminRows.find(x => x.day === 4).reports[0].topics,entry.topics)
   })
 
+  await t.test('Same programme day is independent across batches', async () => {
+    const second = await post('/batches',adminToken,{name:'Section B',college:college._id,department:department._id,size:10})
+    const path = '/programmes/' + programme._id
+    const updated = {...programme,batches:[batch._id,second._id]}
+    await put(path,adminToken,{...updated,batches:[batch._id,batch._id]},400)
+    await put(path,adminToken,updated)
+    const assigned = await call('/options',{token:trainerToken})
+    assert.ok(assigned.batches.some(item => item._id === second._id))
+    const plan = {day:1,date:istDay(),topics:'Graphs',practical:'Traversal',assignment:''}
+    await post('/syllabus/import',adminToken,{programme:programme._id,batch:second._id,days:[plan]})
+    await post('/syllabus/import',adminToken,{programme:programme._id,batch:second._id,days:[plan]},409)
+    const entry = {programme:programme._id,day:2,date:istDay(),topics:'Sorting',practical:'Merge sort'}
+    await post('/taught',trainerToken,entry,400)
+    await post('/taught',trainerToken,{...entry,batch:college._id},400)
+    const saved = await post('/taught',trainerToken,{...entry,batch:second._id})
+    const filter = '?programme=' + programme._id + '&batch='
+    const get = async (kind,id) => (await call('/' + kind + filter + id,{token:trainerToken})).items
+    assert.equal((await get('syllabus',batch._id)).find(x => x.day === 2).report.topics,'Routing')
+    assert.deepEqual((await get('syllabus',second._id)).map(x => x.report?.topics ?? x.topics),['Graphs','Sorting'])
+    assert.deepEqual((await get('reports',second._id)).map(x => x.practical),['Merge sort'])
+    assert.equal((await call('/progress' + filter + second._id,{token:adminToken})).total,2)
+    await put('/reports/' + saved.lesson,trainerToken,{...entry,status:'completed',assignment:'',participation:11,summary:'',challenges:''},400)
+    await put(path,adminToken,programme,409)
+  })
+
   await t.test('Assigned trainers can retrieve the original syllabus PDF', async () => {
-    const path = '/programmes/' + programme._id + '/syllabus-pdf'
+    const path = '/programmes/' + programme._id + '/syllabus-pdf?batch=' + batch._id
     const original = Buffer.from('%PDF-1.4\n', 'ascii')
     const upload = (body, token) => fetch(base + path, {
       method:'PUT', headers:{'Authorization':'Bearer ' + token, 'Content-Type':'application/pdf'}, body
@@ -240,6 +283,9 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     assert.equal(result.status,200)
     assert.match(result.headers.get('content-type'),/^application\/pdf/)
     assert.deepEqual(Buffer.from(await result.arrayBuffer()),original)
+    const other = (await Programme.findById(programme._id)).batches[1]
+    const otherPdf = await fetch(base + path.replace(batch._id,other),{headers:{Authorization:'Bearer ' + trainerToken}})
+    assert.equal(otherPdf.status,404)
     const replacement = Buffer.from('%PDF-1.5\n', 'ascii')
     assert.equal((await upload(replacement,adminToken)).status,204)
     assert.deepEqual(Buffer.from(await (await download(trainerToken)).arrayBuffer()),replacement)

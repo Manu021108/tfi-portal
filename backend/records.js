@@ -30,9 +30,15 @@ async function requireRef(model, value, label) {
   return item
 }
 
+function selectedBatch(programme, requested) {
+  const batch = requested ?? (programme.batches.length === 1 ? programme.batches[0] : undefined)
+  if (!batch || !programme.batches.some(id => same(id, batch))) fail(400, 'Select a batch assigned to this programme')
+  return batch
+}
+
 async function validateLinks(resource, value, previous) {
   if (previous) {
-    const parentFields = {departments: ['college'], batches: ['college','department'], programmes: ['college','batch'], syllabus: ['programme']}
+    const parentFields = {departments: ['college'], batches: ['college','department'], programmes: ['college'], syllabus: ['programme']}
     for (const key of parentFields[resource] ?? []) {
       if (!same(previous[key], value[key])) fail(409, 'Create a new record to change its parent')
     }
@@ -43,8 +49,13 @@ async function validateLinks(resource, value, previous) {
     if (!same(department.college, value.college)) fail(400, 'Department must belong to the selected college')
   }
   if (resource === 'programmes') {
-    const batch = await requireRef(Batch, value.batch, 'Batch')
-    if (!same(batch.college, value.college)) fail(400, 'Batch must belong to the selected college')
+    const count = await Batch.countDocuments({_id:{$in:value.batches}, college:value.college})
+    if (count !== value.batches.length) fail(400, 'All batches must belong to the selected college')
+    if (previous) {
+      const removed = {programme:previous._id, batch:{$nin:value.batches}}
+      if (await Lesson.exists(removed) || await SyllabusPdf.exists(removed))
+        fail(409, 'Keep batches that already have syllabus days or PDFs')
+    }
     const additions = value.trainers.filter(trainerId => !previous?.trainers.some(existing => same(existing, trainerId)))
     if (await User.countDocuments({_id: {$in: additions}, role: 'trainer', active: true}) !== additions.length) {
       fail(400, 'Select active trainer accounts')
@@ -55,6 +66,8 @@ async function validateLinks(resource, value, previous) {
   }
   if (resource === 'syllabus') {
     const programme = await requireRef(Programme, value.programme, 'Programme')
+    value.batch = selectedBatch(programme, value.batch ?? previous?.batch)
+    if (previous && !same(value.batch, previous.batch)) fail(409, 'A syllabus day cannot change batches')
     if (value.date < programme.start || value.date > programme.end) fail(400, 'Syllabus date must fall within the programme')
     if (previous && previous.date !== value.date && await Report.exists({lesson: previous._id})) {
       fail(409, 'A reported syllabus day retains its original date')
@@ -76,29 +89,33 @@ export function registerRecords(app) {
     if (!Buffer.isBuffer(data) || !/^%PDF-\d\.\d/.test(data.subarray(0, 8).toString('ascii'))) {
       fail(400, 'Choose a valid PDF file')
     }
-    await requireRef(Programme, programme, 'Programme')
-    await SyllabusPdf.updateOne({_id:programme}, {$set:{data}}, {upsert:true})
+    const plan = await requireRef(Programme, programme, 'Programme')
+    const batch = selectedBatch(plan, id.optional().parse(req.query.batch))
+    await SyllabusPdf.updateOne({programme, batch}, {$set:{data}}, {upsert:true})
     res.sendStatus(204)
   })
 
   app.get('/api/programmes/:id/syllabus-pdf', async (req, res) => {
     const programme = id.parse(req.params.id)
-    if (!await Programme.exists(programmeQuery({programme}, req.user))) fail(404, 'Programme not found')
-    const pdf = await SyllabusPdf.findById(programme)
-    if (!pdf) fail(404, 'No syllabus PDF has been saved for this programme')
+    const plan = await Programme.findOne(programmeQuery({programme}, req.user))
+    if (!plan) fail(404, 'Programme not found')
+    const batch = selectedBatch(plan, id.optional().parse(req.query.batch))
+    const pdf = await SyllabusPdf.findOne({programme, batch})
+    if (!pdf) fail(404, 'No syllabus PDF has been saved for this batch')
     res.type('application/pdf').set('Content-Disposition', 'attachment; filename="syllabus.pdf"').send(pdf.data)
   })
 
   app.post('/api/syllabus/import', admin, json({limit: '4mb'}), async (req, res) => {
-    const {programme, days} = schemas.syllabusImport.parse(req.body)
+    const {programme, batch:requested, days} = schemas.syllabusImport.parse(req.body)
     await Lesson.db.transaction(async session => {
       const plan = await Programme.findById(programme).session(session)
       if (!plan) fail(400, 'Programme does not exist')
+      const batch = selectedBatch(plan, requested)
       const outside = days.find(row => row.date < plan.start || row.date > plan.end)
       if (outside) fail(400, `Day ${outside.day} must fall within the programme dates`)
-      const existing = await Lesson.findOne({programme, day: {$in: days.map(row => row.day)}}).session(session)
-      if (existing) fail(409, `Day ${existing.day} already exists for this programme`)
-      await Lesson.insertMany(days.map(row => ({...row, programme})), {session})
+      const existing = await Lesson.findOne({programme, batch, day: {$in: days.map(row => row.day)}}).session(session)
+      if (existing) fail(409, `Day ${existing.day} already exists for this batch`)
+      await Lesson.insertMany(days.map(row => ({...row, programme, batch})), {session})
     })
     res.status(201).json({count: days.length})
   })
@@ -115,7 +132,7 @@ export function registerRecords(app) {
     const [colleges, departments, batches, trainers, mayCreateManagers] = await Promise.all([
       College.find(isAdmin ? {} : {_id: {$in: visible.map(p => p.college)}}).sort({name: 1}).lean(),
       Department.find(isAdmin ? {} : {college: {$in: visible.map(p => p.college)}}).sort({name: 1}).lean(),
-      Batch.find(isAdmin ? {} : {_id: {$in: visible.map(p => p.batch)}}).sort({name: 1}).lean(),
+      Batch.find(isAdmin ? {} : {_id: {$in: visible.flatMap(p => p.batches)}}).sort({name: 1}).lean(),
       isAdmin ? User.find({role: 'trainer'}).select('name active').sort({name: 1}).lean() : [],
       canCreateManagers(req.user)
     ])
@@ -134,6 +151,7 @@ export function registerRecords(app) {
         if (resource === 'syllabus') {
           const ids = await Programme.find(programmeQuery(f, req.user)).distinct('_id')
           query.programme = {$in: ids}
+          if (f.batch) query.batch = f.batch
           if (f.from || f.to) query.date = dateRange(f)
         }
         if (f.college && ['departments', 'batches'].includes(resource)) query.college = f.college
@@ -180,18 +198,19 @@ export function registerRecords(app) {
   }
 
   app.post('/api/taught', trainer, async (req, res) => {
-    const {programme, day, date, topics, practical} = schemas.taught.parse(req.body)
+    const {programme, batch:requested, day, date, topics, practical} = schemas.taught.parse(req.body)
     const assigned = await Programme.findOne({_id:programme, trainers:req.user._id})
     if (!assigned) fail(404, 'Assigned programme not found')
+    const batch = selectedBatch(assigned, requested)
     if (date < assigned.start || date > assigned.end || date > istDay())
       fail(400, 'Choose a programme date up to today (IST)')
-    const lesson = await Lesson.findOneAndUpdate({programme, day}, {
-      $setOnInsert:{programme, day, date, topics, practical, assignment:'', addedBy:req.user._id}
+    const lesson = await Lesson.findOneAndUpdate({programme, batch, day}, {
+      $setOnInsert:{programme, batch, day, date, topics, practical, assignment:'', addedBy:req.user._id}
     }, {upsert:true, returnDocument:'after'})
     if (lesson.date !== date) fail(409, 'Day ' + day + ' is scheduled for ' + lesson.date)
     const key = {lesson:lesson._id, trainer:req.user._id}
     const result = await Report.updateOne(key, {$setOnInsert:{
-      ...key, programme, date, topics, practical, status:'completed',
+      ...key, programme, batch, date, topics, practical, status:'completed',
       participation:0, assignment:'', summary:'', challenges:''
     }}, {upsert:true})
     if (!result.upsertedCount) fail(409, 'This day already has a report. Use Edit report in Day-wise syllabus.')
@@ -201,12 +220,14 @@ export function registerRecords(app) {
   app.put('/api/reports/:lesson', trainer, async (req, res) => {
     const value = schemas.report.parse(req.body)
     const lesson = await Lesson.findById(id.parse(req.params.lesson))
-    const programme = lesson && await Programme.findOne({_id: lesson.programme, trainers: req.user._id}).populate('batch')
+    const programme = lesson && await Programme.findOne({_id: lesson.programme, trainers: req.user._id}).populate('batches')
     if (!programme) fail(404, 'Assigned syllabus day not found')
     if (lesson.date > istDay()) fail(400, 'Reports open on the scheduled training date')
-    if (value.participation > programme.batch.size) fail(400, 'Participation cannot exceed batch size')
+    const batch = programme.batches.find(item => same(item._id, lesson.batch))
+    if (!batch) fail(404, 'Assigned batch not found')
+    if (value.participation > batch.size) fail(400, 'Participation cannot exceed batch size')
     const key = {lesson: lesson._id, trainer: req.user._id}
-    const values = {...value, programme: programme._id, date: lesson.date}
+    const values = {...value, programme: programme._id, batch:lesson.batch, date: lesson.date}
     let saved
     try {
       saved = await Report.findOneAndUpdate(key, {$set: values}, {upsert: true, returnDocument: 'after', runValidators: true})

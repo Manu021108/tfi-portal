@@ -15,15 +15,17 @@ export const College = model('College', {name: String, location: String})
 export const Department = model('Department', {name: String, college: ref('College')})
 export const Batch = model('Batch', {name: String, college: ref('College'), department: ref('Department'), size: Number})
 export const Programme = model('Programme', {
-  name: String, college: ref('College'), batch: ref('Batch'), start: String, end: String,
+  name: String, college: ref('College'), batches: [ref('Batch')], start: String, end: String,
   trainers: [ref('User')], description: String
 }, [[{trainers: 1}], [{college: 1}]])
-export const SyllabusPdf = model('SyllabusPdf', {data: {type: Buffer, required: true}})
+export const SyllabusPdf = model('SyllabusPdf', {
+  programme: ref('Programme'), batch: ref('Batch'), data: {type: Buffer, required: true}
+}, [[{programme:1, batch:1}, {unique:true, partialFilterExpression:{batch:{$exists:true}}}]])
 export const Lesson = model('Lesson', {
-  programme: ref('Programme'), addedBy: ref('User', false), day: Number, date: String, topics: String, practical: String, assignment: String
-}, [[{programme: 1, day: 1}, {unique: true}]])
+  programme: ref('Programme'), batch: ref('Batch'), addedBy: ref('User', false), day: Number, date: String, topics: String, practical: String, assignment: String
+}, [[{programme: 1, batch: 1, day: 1}, {unique: true}]])
 export const Report = model('Report', {
-  programme: ref('Programme'), lesson: ref('Lesson'), trainer: ref('User'), date: String,
+  programme: ref('Programme'), batch: ref('Batch'), lesson: ref('Lesson'), trainer: ref('User'), date: String,
   status: {type: String, enum: ['pending', 'partial', 'completed']}, topics: String, practical: String,
   assignment: String, participation: Number, summary: String, challenges: String
 }, [[{lesson: 1, trainer: 1}, {unique: true}], [{programme: 1, date: 1}], [{trainer: 1, date: 1}]])

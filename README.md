@@ -47,18 +47,18 @@ Use Node.js 22 LTS (22.13 or later) and npm. Start a local MongoDB instance on p
 
 The first administrator can open their account menu and choose **Create manager**. Managers can manage trainers, programmes, syllabus, attendance reviews and reports. Manager creation is reserved for the first administrator.
 
-1. Sign in as an admin and create a college, department and batch. Add a trainer, assign them to a programme and create its day-wise syllabus.
+1. Sign in as an admin and create a college, department and batch. Select one or more batches from that college when adding or editing a programme. Assign trainers to the programme. Create syllabus days for each batch separately.
 2. Sign in as that trainer. Open **Attendance** and select **Check in**.
-3. Open **Day-wise syllabus**, select **Record topics taught** for an assigned day, and save the daily report. Reports open on the scheduled day. Submit any training feedback under **Feedback**, then select **Check out** under **Attendance** when you finish.
+3. On **Overview**, choose **Add taught syllabus**, select the programme and batch, then enter the day, date, topics and practicals. Each batch can have its own Day 1. To report against an existing plan, open **Day-wise syllabus**, select **Record topics taught** for an assigned day, and save the daily report. Reports open on the scheduled day. Submit any training feedback under **Feedback**, then select **Check out** under **Attendance** when you finish.
 4. Sign back in as admin to review **Attendance**, **Syllabus progress**, **Daily reports** and **Feedback**. Open **College summaries** for DPR figures, or export filtered data from the monitoring screens.
 
 ### Import a syllabus from PDF
 
-As an administrator, open **Day-wise syllabus → Upload syllabus PDF**. Choose a programme and a PDF with selectable text and headings such as `Day 1` and `Day 2`. Use `Topics:`, `Practicals:`, and `Assignment:` to label sections. Dates can be written as `YYYY-MM-DD` or `DD/MM/YYYY`. When dates are absent, the preview suggests consecutive dates starting from the programme start.
+As an administrator, open **Day-wise syllabus → Upload syllabus PDF**. Choose a programme, a batch and a PDF with selectable text and headings such as `Day 1` and `Day 2`. Use `Topics:`, `Practicals:`, and `Assignment:` to label sections. Dates can be written as `YYYY-MM-DD` or `DD/MM/YYYY`. When dates are absent, the preview suggests consecutive dates starting from the programme start.
 
 Review or correct the preview, then save the days together. Existing day numbers are protected from overwrite. PDF imports use MongoDB transactions, available on Atlas and on local replica sets.
 
-Select **Save PDF for trainers** to publish the original document to the programme, including scans whose days could not be extracted. Assigned trainers can preview or download it under **Day-wise syllabus → View syllabus PDF**. Saving another PDF replaces the previous one for that programme.
+Select **Save PDF for trainers** to publish the original document to the selected batch, including scans whose days could not be extracted. Assigned trainers can preview or download it under **Day-wise syllabus → View syllabus PDF**. Saving another PDF replaces the previous one for that batch.
 
 ## Attendance and reporting rules
 

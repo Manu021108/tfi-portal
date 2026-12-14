@@ -15,18 +15,25 @@ export function Loading() {
   return <div className="empty" role="status"><LoaderCircle className="spin" size={20} /> Loading records…</div>
 }
 
+export function batchLabel(options, batch) {
+  const department = options.departments.find(item => item._id === batch?.department)
+  return [batch?.name, department?.name].filter(Boolean).join(' / ')
+}
+
 export function Filters({value, change, definitions, options}) {
   const list = key => key === 'programme' ? [...options.programmes, ...(options.history ?? [])] :
-    options[{college:'colleges',trainer:'trainers'}[key]] ?? []
+    options[{college:'colleges',trainer:'trainers',batch:'batches'}[key]] ?? []
   return <form className="filters" onSubmit={event => event.preventDefault()}>
     <label className="search"><Search size={17} /><input aria-label="Search records" placeholder="Search records" value={value.q ?? ''} onChange={e => change('q', e.target.value)} /></label>
     {definitions.map(key => <label key={key}>
-      <span>{({college:'College',trainer:'Trainer',programme:'Programme',from:'From date',to:'To date'})[key]}</span>
+      <span>{({college:'College',batch:'Batch',trainer:'Trainer',programme:'Programme',from:'From date',to:'To date'})[key]}</span>
       {['from','to'].includes(key)
         ? <input type="date" value={value[key] ?? ''} onChange={e => change(key,e.target.value)} />
         : <select value={value[key] ?? ''} onChange={e => change(key,e.target.value)}>
-          <option value="">All</option>{list(key).filter(row => key !== 'programme' || !value.college || row.college === value.college)
-            .map(row => <option key={row._id} value={row._id}>{row.name}</option>)}
+          <option value="">All</option>{list(key).filter(row =>
+            (!['programme','batch'].includes(key) || !value.college || row.college === value.college) &&
+            (key !== 'batch' || !value.programme || list('programme').find(p => p._id === value.programme)?.batches.includes(row._id)))
+            .map(row => <option key={row._id} value={row._id}>{key === 'batch' ? batchLabel(options,row) : row.name}</option>)}
         </select>}
     </label>)}
   </form>
@@ -68,7 +75,7 @@ export function Modal({definition, close, submit}) {
   function change(key, value) {
     setValues(current => {
       const next = {...current, [key]: value}
-      for (const child of definition.reset?.[key] ?? []) next[child] = Array.isArray(current[child]) ? [] : ''
+      for (const child of definition.reset?.[key] ?? []) next[child] = Array.isArray(current[child] ?? definition.fields.find(item => item.key === child)?.initial) ? [] : ''
       return next
     })
   }
@@ -81,6 +88,7 @@ export function Modal({definition, close, submit}) {
       const body = Object.fromEntries(definition.fields.map(({key,type,initial}) => [
         key, values[key] ?? initial ?? (type === 'multiple' ? [] : type === 'checkbox' ? false : '')
       ]))
+      if (body.batches?.length === 0) throw new Error('Select at least one batch.')
       await submit(definition, body)
     } catch (failure) {
       setError(failure.message)
@@ -102,11 +110,11 @@ export function Modal({definition, close, submit}) {
         const value = values[key] ?? initial ?? ''
         const entries = typeof choices === 'function' ? choices(values) : choices
         if (type === 'multiple') return <fieldset key={key}>
-          <legend>{label}</legend>
+          <legend>{label}{key === 'batches' && value.length > 0 && ' (' + value.length + ' selected)'}</legend>
           <div className="choices">{entries.length ? entries.map(x => <label className="check" key={x.value}>
             <input type="checkbox" checked={value.includes(x.value)} onChange={e => change(key,e.target.checked
               ? [...value, x.value] : value.filter(v => v !== x.value))} />{x.label}
-          </label>) : <span>No trainers available</span>}</div>
+          </label>) : <span>{key === 'batches' ? (values.college ? 'No batches available for this college' : 'Select a college first') : 'No trainers available'}</span>}</div>
         </fieldset>
         return <label key={key} className={type === 'checkbox' ? 'check' : ''}>
           <span>{label}</span>

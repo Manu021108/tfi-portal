@@ -20,9 +20,10 @@ Managers can use the same training workspace endpoints as administrators. Only t
 | PUT `/{resource}/:id` | Admin or manager | Update a catalogue record using the complete editable payload |
 | GET `/attendance` | Authenticated | Attendance shifts with recorded and effective times, shift minutes and daily total |
 | GET `/attendance/current` | Trainer | Today's attendance in IST, as `{_id, login, logout}` or `null` |
-| POST `/syllabus/import` | Admin or manager | Import up to 200 syllabus days for one programme from `{programme, days}`. Each day has `day`, `date`, `topics`, `practical`, and `assignment`. Returns 201 with `{count}`. |
-| PUT `/programmes/:id/syllabus-pdf` | Admin or manager | Save or replace the original document using a raw `application/pdf` body up to 10 MB. Returns 204. |
-| GET `/programmes/:id/syllabus-pdf` | Admin, manager or assigned trainer | Download the original PDF for the programme. |
+| POST `/taught` | Assigned trainer | Record `{programme, batch, day, date, topics, practical}` for one batch. Returns 201 with `{lesson}`. |
+| POST `/syllabus/import` | Admin or manager | Import up to 200 syllabus days for one batch from `{programme, batch, days}`. Each day has `day`, `date`, `topics`, `practical`, and `assignment`. Returns 201 with `{count}`. |
+| PUT `/programmes/:id/syllabus-pdf?batch=:batchId` | Admin or manager | Save or replace the original document using a raw `application/pdf` body up to 10 MB. Returns 204. |
+| GET `/programmes/:id/syllabus-pdf?batch=:batchId` | Admin, manager or assigned trainer | Download the original PDF for the selected batch. |
 | POST `/attendance/check-in` | Trainer | Create or return today's open attendance record; returns 409 after check-out |
 | POST `/attendance/:id/check-out` | Trainer | Close the trainer's shift for today and return 204 |
 | POST `/attendance/:id/correction` | Trainer | Propose a correction on their attendance record; returns 201 |
@@ -35,6 +36,8 @@ Managers can use the same training workspace endpoints as administrators. Only t
 | GET `/summaries` | Admin or manager | College rollups for DPR preparation |
 | GET `/export/attendance`, `/export/reports`, `/export/progress` | Admin or manager | Download all matching rows as CSV, independent of pagination |
 
+Use the `batch` query parameter to filter syllabus, reports, progress and the corresponding exports. For programmes with a single batch the server can infer its ID on submission.
+
 ## Request fields
 
 Catalogue resource names are `trainers`, `colleges`, `departments`, `batches`, `programmes` and `syllabus`. Relationship fields accept MongoDB ObjectId strings.
@@ -45,8 +48,8 @@ Catalogue resource names are `trainers`, `colleges`, `departments`, `batches`, `
 | College | `name,location` |
 | Department | `name,college` |
 | Batch | `name,college,department,size`. Size is a positive integer. |
-| Programme | `name,college,batch,start,end,trainers,description`. `trainers` is an array of IDs. |
-| Syllabus | `programme,day,date,topics,practical,assignment`. `day` is unique within the programme. |
+| Programme | `name,college,batches,start,end,trainers,description`. Supply unique batch IDs from the selected college and an array of trainer IDs. |
+| Syllabus | `programme,batch,day,date,topics,practical,assignment`. Each batch has independent day numbers within its programme. |
 | Daily report | `status,topics,practical,assignment,participation,summary,challenges`. Use `pending`, `partial` or `completed`; participation is an integer between zero and batch capacity. |
 | Feedback | `programme,source,rating,students,facilities,session` and `trainer` for admin entry. Use `source: trainer` for a trainer submission or `student`/`faculty` for admin entry. Rating is an integer from 1 to 5. |
 | Correction request | `proposedLogin,proposedLogout,reason`. Times include a timezone offset, for example `2026-06-15T09:00:00+05:30`. |

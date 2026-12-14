@@ -189,6 +189,10 @@ dialog::backdrop { background: #27161dcc; }
 .check input { min-height: 0; width: 16px; height: 16px; accent-color: var(--red); }
 .choices { display: flex; flex-wrap: wrap; gap: 9px 15px; border: 1px solid var(--line); border-radius: 8px; padding: 9px; }
 .choices .check { font-weight: 450; }
+.modal-form fieldset { min-width: 0; }
+.modal-form .choices { max-height: 190px; overflow-y: auto; }
+.modal-form .choices .check { flex: 1 1 230px; overflow-wrap: anywhere; }
+.choices .check input { flex-shrink: 0; }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; padding-top: 5px; }
 .syllabus-import { width: min(95vw, 700px); }
 .syllabus-import input[type="file"] { width: 100%; }

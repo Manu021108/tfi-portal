@@ -58,7 +58,7 @@ export function Dashboard({data, options, admin, user, navigate, open}) {
     </section>
     {!admin && <section className="card panel panel-head">
       <div><h2>Taught syllabus</h2><p>{options.programmes.length
-        ? 'Record topics and practicals for a completed training day.'
+        ? 'Record topics and practicals for one batch and training day.'
         : 'A programme assignment is required to record a day.'}</p></div>
       <button className="button primary" disabled={!options.programmes.length}
         onClick={() => open(taughtForm(options))}>Add taught syllabus</button>
@@ -95,9 +95,9 @@ export function Dashboard({data, options, admin, user, navigate, open}) {
     <section className="card panel recent">
       <div className="panel-head"><div><h2>Recent daily reports</h2><p>Training activity and student participation</p></div>
         <button className="panel-link" onClick={() => navigate('reports')}>All reports <ArrowRight size={15}/></button></div>
-      {data.reports.items.length ? data.reports.items.map(row => <button className="recent-row" key={row._id} onClick={() => open(reportDetails(row))}>
+      {data.reports.items.length ? data.reports.items.map(row => <button className="recent-row" key={row._id} onClick={() => open(reportDetails(row,options))}>
         <span className="metric-icon"><ClipboardList size={18}/></span>
-        <span className="stack-cell"><strong>{programme(row.programme)?.name ?? 'Training programme'}</strong>
+        <span className="stack-cell"><strong>{programme(row.programme)?.name ?? 'Training programme'} / {options.batches.find(b => b._id === row.batch)?.name}</strong>
           <small>{college(programme(row.programme)?.college)?.name}{admin && trainer(row.trainer) ? ' · ' + trainer(row.trainer).name : ''}</small></span>
         <span>{date(row.date)}</span><Status value={row.status}/><ArrowUpRight size={16}/></button>)
         : <div className="empty">Daily reports will appear here after submission.</div>}

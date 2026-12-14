@@ -1,5 +1,5 @@
 import mongoose from 'mongoose'
-import { College, User, Programme, Lesson, Report, Feedback, Session, istDay } from './models.js'
+import { Batch, College, User, Programme, Lesson, Report, Feedback, Session, istDay } from './models.js'
 import { admin, trainer, fail, canManageWorkspace } from './auth.js'
 import { dateRange, page, regex, same } from './records.js'
 import { id, schemas } from './validation.js'
@@ -44,6 +44,7 @@ async function attendanceQuery(f, user) {
 
 async function reportQuery(f, user, isFeedback) {
   const query = {}
+  if (f.batch && !isFeedback) query.batch = objectId(f.batch)
   if (user.role === 'trainer') query.trainer = user._id
   else if (f.trainer) query.trainer = objectId(f.trainer)
   if (f.from || f.to) query.date = dateRange(f)
@@ -61,7 +62,7 @@ async function progressStages(f, user) {
   const trainerId = user.role === 'trainer' ? user._id : f.trainer && objectId(f.trainer)
   const pattern = f.q && regex(f.q)
   return [
-    {$match: {programme: {$in: programmes.map(p => p._id)}, ...dates, ...(pattern && {topics: pattern})}},
+    {$match: {programme: {$in: programmes.map(p => p._id)}, ...dates, ...(f.batch && {batch:objectId(f.batch)}), ...(pattern && {topics: pattern})}},
     {$lookup: {from: Programme.collection.name, localField: 'programme', foreignField: '_id', as: 'plan'}},
     {$lookup: {from: Report.collection.name, localField: '_id', foreignField: 'lesson', as: 'reports'}},
     {$set: {trainer: {$setUnion: [{$arrayElemAt: ['$plan.trainers',0]}, '$reports.trainer']}}},
@@ -243,7 +244,7 @@ export function registerMonitoring(app) {
     const attendance = await attendanceQuery(f, req.user)
     const reportsQuery = await reportQuery(f, req.user, false)
     const [programmes, progress, reports, feedback, pendingCorrections, activeTrainers, colleges, today] = await Promise.all([
-      Programme.find(programmeFilter).select('name college batch start end trainers').sort({start: -1}).lean(),
+      Programme.find(programmeFilter).select('name college batches start end trainers').sort({start: -1}).lean(),
       Lesson.aggregate([...(await progressStages(f, req.user)), {$group: {_id: '$status', count: {$sum: 1}}}]),
       page(Report, reportsQuery, {...f, page: 1, limit: 5}, byDate),
       Feedback.countDocuments(await reportQuery(f, req.user, true)),
@@ -305,24 +306,25 @@ export function registerMonitoring(app) {
     const kind = req.params.kind
     if (!['attendance','reports','progress'].includes(kind)) fail(404, 'Export not found')
     const f = schemas.filters.parse(req.query)
-    const [users, programmes, colleges] = await Promise.all([
-      User.find({role: 'trainer'}).select('name').lean(), Programme.find().select('name college').lean(), College.find().select('name').lean()
+    const [users, programmes, colleges, batches] = await Promise.all([
+      User.find({role: 'trainer'}).select('name').lean(), Programme.find().select('name college').lean(), College.find().select('name').lean(), Batch.find().select('name').lean()
     ])
+    const batchNames = new Map(batches.map(x => [String(x._id), x.name]))
     const names = new Map(users.map(x => [userName(x), x.name]))
     const collegeNames = new Map(colleges.map(x => [String(x._id), x.name]))
     const programmeNames = new Map(programmes.map(x => [String(x._id), [collegeNames.get(String(x.college)), x.name]]))
-    const context = row => [...(programmeNames.get(String(row.programme)) ?? []), names.get(String(row.trainer))]
+    const context = row => [...(programmeNames.get(String(row.programme)) ?? []), names.get(String(row.trainer)), batchNames.get(String(row.batch))]
     if (kind === 'attendance') {
       return sendCsv(res, kind, ['Trainer','Date IST','Login IST','Logout IST','Effective login IST','Effective logout IST','Working minutes','Correction'],
         Session.aggregate([{$match: await attendanceQuery(f, req.user)}, ...attendanceFields, stripToken, {$sort: byDate}]).cursor({batchSize: 500}),
         x => [names.get(String(x.user)), x.date, x.login, x.logout, x.effectiveLogin, x.effectiveLogout, x.minutes, x.correction?.status])
     }
     if (kind === 'reports') {
-      return sendCsv(res, kind, ['College','Programme','Trainer','Date IST','Status','Completed topics','Practical','Assignment','Participation','Report','Challenges'],
+      return sendCsv(res, kind, ['College','Programme','Trainer','Batch','Date IST','Status','Completed topics','Practical','Assignment','Participation','Report','Challenges'],
         Report.find(await reportQuery(f, req.user, false)).sort(byDate).lean().cursor(),
         x => [...context(x), x.date, x.status, x.topics, x.practical, x.assignment, x.participation, x.summary, x.challenges])
     }
-    return sendCsv(res, kind, ['College','Programme','Trainer','Day','Date IST','Planned topics','Completed topics','Status'],
+    return sendCsv(res, kind, ['College','Programme','Trainer','Batch','Day','Date IST','Planned topics','Completed topics','Status'],
       Lesson.aggregate([...(await progressStages(f, req.user)), {$sort: byDate}]).cursor({batchSize: 500}),
       x => [...context(x), x.day, x.date, x.topics, x.report?.topics, x.status])
   })

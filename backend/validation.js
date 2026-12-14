@@ -15,11 +15,13 @@ export const schemas = {
   departments: z.object({name: line, college: id}),
   batches: z.object({name: line, college: id, department: id, size: z.number().int().min(1).max(10000)}),
   programmes: z.object({
-    name: line, college: id, batch: id, trainers: z.array(id).max(100), start: day, end: day, description: long
-  }).refine(x => x.start <= x.end && new Set(x.trainers).size === x.trainers.length, 'Check programme dates and trainer selections'),
-  syllabus: syllabusDay.extend({programme: id}),
-  taught: syllabusDay.omit({assignment:true}).extend({programme:id}),
-  syllabusImport: z.object({programme: id, days: z.array(syllabusDay).min(1).max(200)})
+    name: line, college: id, batches: z.array(id).min(1).optional(), batch: id.optional(), trainers: z.array(id).max(100), start: day, end: day, description: long
+  }).transform(({batch, batches, ...rest}) => ({...rest, batches:batches ?? (batch ? [batch] : [])}))
+    .refine(x => x.batches.length && new Set(x.batches).size === x.batches.length, 'Select at least one batch without duplicates')
+    .refine(x => x.start <= x.end && new Set(x.trainers).size === x.trainers.length, 'Check programme dates and trainer selections'),
+  syllabus: syllabusDay.extend({programme: id, batch:id.optional()}),
+  taught: syllabusDay.omit({assignment:true}).extend({programme:id, batch:id.optional()}),
+  syllabusImport: z.object({programme: id, batch:id.optional(), days: z.array(syllabusDay).min(1).max(200)})
     .refine(value => new Set(value.days.map(row => row.day)).size === value.days.length, {
       path: ['days'], message: 'Each day number must appear once'
     }),
@@ -37,7 +39,7 @@ export const schemas = {
   password: z.object({current: z.string().min(1).max(256), password}),
   filters: z.object({
     q: z.string().trim().max(120).optional(), college: id.optional(), trainer: id.optional(),
-    programme: id.optional(), from: day.optional(), to: day.optional(),
+    programme: id.optional(), batch:id.optional(), from: day.optional(), to: day.optional(),
     page: z.coerce.number().int().min(1).max(100000).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(15)
   }).refine(x => !x.from || !x.to || x.from <= x.to, 'Check date range')

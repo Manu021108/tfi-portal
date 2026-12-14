@@ -22,16 +22,16 @@ export async function seedTestFixtures() {
     const department = await upsert(Department, {name: 'Computer Science & IT', college: college._id}, {})
     const batch = await upsert(Batch, {name: batchName, college: college._id}, {department: department._id, size: 60})
     const programme = await upsert(Programme, {name, college: college._id}, {
-      batch: batch._id, start: day(-4), end: day(11), trainers: [teacher._id], description: 'Hands-on training and final-year project mentoring.'
+      batches: [batch._id], start: day(-4), end: day(11), trainers: [teacher._id], description: 'Hands-on training and final-year project mentoring.'
     })
     const topics = ['Development environment and project setup', 'Data modelling and validation', 'REST API fundamentals', 'Frontend integration', 'Project review and testing']
     for (const [index, title] of topics.entries()) {
-      const lesson = await upsert(Lesson, {programme: programme._id, day: index + 1}, {
+      const lesson = await upsert(Lesson, {programme: programme._id, batch: batch._id, day: index + 1}, {
         date: day(index - 3), topics: title, practical: 'Build a small feature in teams.', assignment: 'Submit a working example with notes.'
       })
       if (index > 2) continue
       await upsert(Report, {lesson: lesson._id, trainer: teacher._id}, {
-        programme: programme._id, date: lesson.date, status: index === 2 ? 'partial' : 'completed',
+        programme: programme._id, batch: batch._id, date: lesson.date, status: index === 2 ? 'partial' : 'completed',
         topics: title, practical: 'Paired lab and code review', assignment: 'Submit the lab exercise',
         participation: 49 + index, summary: 'Students worked in pairs and presented their implementation.',
         challenges: index === 2 ? 'A few teams need extra time for validation.' : ''

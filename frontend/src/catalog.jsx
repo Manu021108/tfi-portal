@@ -1,13 +1,19 @@
 import React from 'react'
 import { Pencil } from 'lucide-react'
 import { date, hours, inputTime, time } from './api'
-import { field, option, Status } from './ui'
+import { batchLabel, field, option, Status } from './ui'
 
 const textArea = (key,label,optional = true) => field(key,label,'textarea',{optional})
 const dateField = (key,label) => field(key,label,'date')
 const number = (key,label,min,max) => field(key,label,'number',{min,max})
 const pick = (key,label,choices,readOnly = false) => field(key,label,'select',{choices,readOnly})
 const toOptions = rows => rows.map(x => option(x._id,x.name))
+const batchOptions = (options, matches) => options.batches.filter(matches)
+  .map(item => option(item._id,batchLabel(options,item)))
+const batchField = (options, readOnly = false) => pick('batch','Batch', values => {
+  const programme = options.programmes.find(item => item._id === values.programme)
+  return batchOptions(options,batch => programme?.batches.includes(batch._id))
+}, readOnly)
 const title = value => <strong>{value}</strong>
 const small = value => value ? <span className="cell-text" title={value}>{value}</span> : '—'
 const edit = (label, action) => <button className="row-action" onClick={action}><Pencil size={14}/>{label}</button>
@@ -30,9 +36,9 @@ const suffix = {trainers:'trainer',colleges:'college',departments:'department',b
 export const addLabel = key => suffix[key] ? 'Add ' + suffix[key] : key === 'feedback' ? 'Submit feedback' : null
 export const filterFields = {
   trainers: [], colleges: [], departments: ['college'], batches: ['college'],
-  programmes: ['college','trainer','from','to'], syllabus: ['college','trainer','programme','from','to'],
+  programmes: ['college','trainer','from','to'], syllabus: ['college','trainer','programme','batch','from','to'],
   attendance: ['college','trainer','programme','from','to'],
-  progress: ['college','trainer','programme','from','to'], reports: ['college','trainer','programme','from','to'],
+  progress: ['college','trainer','programme','batch','from','to'], reports: ['college','trainer','programme','batch','from','to'],
   feedback: ['college','trainer','programme','from','to'], summaries: ['college','trainer','programme','from','to']
 }
 export const exportKinds = ['attendance','progress','reports']
@@ -67,14 +73,17 @@ export function catalogForm(key, row, options, isAdmin) {
       toOptions(options.departments.filter(d => d.college === v.college)),Boolean(row)),number('size','Student capacity',1,10000)],
     programmes: [
       field('name','Programme name'), college,
-      pick('batch','Batch',v => toOptions(options.batches.filter(b => b.college === v.college)),Boolean(row)),
+      field('batches','Batches','multiple',{
+        initial:[], choices:v => batchOptions(options,b => b.college === v.college)
+      }),
       dateField('start','Start date'), dateField('end','End date'), textArea('description','Programme description'),
       field('trainers','Assigned trainers','multiple',{
         initial: [],choices: toOptions(options.trainers.filter(t => t.active || row?.trainers.includes(t._id)))
       })
     ],
     syllabus: [
-      pick('programme','Programme',toOptions(options.programmes),Boolean(row)),number('day','Day number',1,1000),
+      pick('programme','Programme',toOptions(options.programmes),Boolean(row)),batchField(options,Boolean(row)),
+      number('day','Day number',1,1000),
       dateField('date','Planned date'),textArea('topics','Planned topics',false),
       textArea('practical','Planned practicals'),textArea('assignment','Planned assignment')
     ]
@@ -82,7 +91,7 @@ export function catalogForm(key, row, options, isAdmin) {
   return {
     title: (row ? 'Edit ' : 'Add ') + suffix[key], action: row ? 'Save changes' : 'Create record',
     path: '/' + key + (row ? '/' + row._id : ''), method: row ? 'PUT' : 'POST',
-    initial: row ?? {}, fields: configs[key], reset: {college:['batch','department']}
+    initial: row ?? {}, fields: configs[key], reset: {college:['batches','department'],programme:['batch']}
   }
 }
 
@@ -95,9 +104,10 @@ export function taughtForm(options) {
   return {
     title:'Add taught syllabus', action:'Save as completed', path:'/taught',
     success:'Taught syllabus saved. You can add attendance counts and notes using Edit report.',
+    reset:{programme:['batch']},
     initial:{date:todayInIndia(), programme:options.programmes.length === 1 ? options.programmes[0]._id : ''},
     fields:[
-      pick('programme','Programme',toOptions(options.programmes)),
+      pick('programme','Programme',toOptions(options.programmes)),batchField(options),
       number('day','Day number',1,1000), dateField('date','Training date (IST)'),
       textArea('topics','Topics taught',false), textArea('practical','Practicals conducted (optional)')
     ]
@@ -105,12 +115,11 @@ export function taughtForm(options) {
 }
 
 function reportForm(row, options) {
-  const programme = options.programmes.find(x => x._id === row.programme)
-  const batch = options.batches.find(x => x._id === programme?.batch)
+  const batch = options.batches.find(x => x._id === row.batch)
   return {
     title: 'Topics taught · Day ' + row.day, action: 'Save daily report', path: '/reports/' + row._id, method: 'PUT',
     initial: row.report ?? {status:'completed', participation: 0},
-    details: planDetails(row),
+    details: [['Batch',batchLabel(options,batch)],...planDetails(row)],
     fields: [
       pick('status','Syllabus status',[option('pending','Pending'),option('partial','Partially completed'),option('completed','Completed')]),
       textArea('topics','Topics taught'),textArea('practical','Practical activities delivered'),
@@ -120,9 +129,9 @@ function reportForm(row, options) {
   }
 }
 
-export const reportDetails = row => ({
+export const reportDetails = (row,options) => ({
   title: 'Daily training report', fields: [], details: [
-    ['Training date (IST)',date(row.date)],['Syllabus status',row.status],['Completed topics',row.topics],
+    ['Batch',batchLabel(options,options.batches.find(item => item._id === row.batch))],['Training date (IST)',date(row.date)],['Syllabus status',row.status],['Completed topics',row.topics],
     ['Practical activities',row.practical],['Assignments',row.assignment],['Student participation',String(row.participation)],
     ['Daily activity report',row.summary],['Challenges',row.challenges]
   ]
@@ -161,6 +170,7 @@ export function columnsFor(key, options, isAdmin, open) {
   const programmeCell = row => <div className="stack-cell"><strong>{name('programmes',row.programme)}</strong>
     <small>{name('colleges',programme(row.programme)?.college)}</small></div>
   const programmeColumn = ['Programme',programmeCell]
+  const batchColumn = ['Batch',x => batchLabel(options,find('batches',x.batch))]
   const trainerColumn = isAdmin ? [['Trainer',trainer]] : []
   const editing = isAdmin && suffix[key] ? [['Actions',row => edit('Edit',() => open(catalogForm(key,row,options,isAdmin)))]] : []
   const columns = {
@@ -170,12 +180,12 @@ export function columnsFor(key, options, isAdmin, open) {
     batches: [['Batch',x => title(x.name)],['College',x => name('colleges',x.college)],['Department',x => name('departments',x.department)],['Capacity',x => x.size]],
     programmes: [
       ['Programme',x => <div className="stack-cell"><strong>{x.name}</strong><small>{small(x.description)}</small></div>],
-      ['College',x => name('colleges',x.college)],['Department',x => name('departments',find('batches',x.batch)?.department)],
-      ['Batch',x => name('batches',x.batch)],['Starts',x => date(x.start)],['Ends',x => date(x.end)],
+      ['College',x => name('colleges',x.college)],['Department',x => [...new Set(x.batches.map(id => name('departments',find('batches',id)?.department)))].join(', ')],
+      ['Batches',x => small(x.batches.map(id => name('batches',id)).join(', '))],['Starts',x => date(x.start)],['Ends',x => date(x.end)],
       ...(isAdmin ? [['Assigned trainers',x => small(x.trainers.map(t => name('trainers',t)).join(', '))]] : [])
     ],
     syllabus: [
-      programmeColumn,['Day',x => title('Day ' + x.day)],['Date (IST)',x => date(x.date)],
+      programmeColumn,batchColumn,['Day',x => title('Day ' + x.day)],['Date (IST)',x => date(x.date)],
       ['Added by trainer',x => (isAdmin ? x.reports ?? [] : x.report ? [x.report] : []).map(report =>
         <div key={report._id}><strong>{isAdmin ? trainer(report) : 'You'}</strong>
           <div>Topics taught {small(report.topics)}</div>
@@ -185,7 +195,7 @@ export function columnsFor(key, options, isAdmin, open) {
       ...(!isAdmin ? [
         ['Status',x => <Status value={x.report?.status ?? 'pending'}/>],
         ['Actions',x => x.date > todayInIndia()
-          ? <button className="row-action" onClick={() => open({title:'Training plan · Day ' + x.day, fields: [], details: planDetails(x)})}>View plan</button>
+          ? <button className="row-action" onClick={() => open({title:'Training plan · Day ' + x.day, fields: [], details: [['Batch',batchLabel(options,find('batches',x.batch))],...planDetails(x)]})}>View plan</button>
           : edit(x.report ? 'Edit report' : 'Record topics taught',() => open(reportForm(x,options)))]
       ] : [])
     ],
@@ -208,14 +218,14 @@ export function columnsFor(key, options, isAdmin, open) {
       }]
     ],
     progress: [
-      programmeColumn,...trainerColumn,['Day',x => 'Day ' + x.day],['Date (IST)',x => date(x.date)],['Planned topics',x => small(x.topics)],
+      programmeColumn,batchColumn,...trainerColumn,['Day',x => 'Day ' + x.day],['Date (IST)',x => date(x.date)],['Planned topics',x => small(x.topics)],
       ['Completed topics',x => small(x.report?.topics)],['Status',x => <Status value={x.status}/>],
-      ['Report',x => x.report ? <button className="row-action" onClick={() => open(reportDetails(x.report))}>View report</button> : '—']
+      ['Report',x => x.report ? <button className="row-action" onClick={() => open(reportDetails(x.report,options))}>View report</button> : '—']
     ],
     reports: [
-      programmeColumn,...trainerColumn,['Date (IST)',x => date(x.date)],['Status',x => <Status value={x.status}/>],
+      programmeColumn,batchColumn,...trainerColumn,['Date (IST)',x => date(x.date)],['Status',x => <Status value={x.status}/>],
       ['Topics taught',x => small(x.topics)],['Participation',x => x.participation],['Daily report',x => small(x.summary)],['Challenges',x => small(x.challenges)],
-      ['Details',x => <button className="row-action" onClick={() => open(reportDetails(x))}>View report</button>]
+      ['Details',x => <button className="row-action" onClick={() => open(reportDetails(x,options))}>View report</button>]
     ],
     feedback: [
       programmeColumn,...trainerColumn,['Date (IST)',x => date(x.date)],['Source',x => <Status value={x.source}/>],

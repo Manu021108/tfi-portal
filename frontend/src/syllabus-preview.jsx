@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react'
 import { X } from 'lucide-react'
 import { request } from './api'
 import { loadSyllabusPdf } from './syllabus-pdf'
-import { ErrorText } from './ui'
+import { batchLabel, ErrorText } from './ui'
 
 function PdfPages({pdf}) {
   const canvas = useRef(null)
@@ -88,26 +88,29 @@ export function SyllabusPdfPreview({file}) {
   </section>
 }
 
-function SavedSyllabusPdf({programme, token}) {
+function SavedSyllabusPdf({programme, batch, token}) {
   const [file,setFile] = useState(null)
   const [error,setError] = useState('')
   useEffect(() => {
     const controller = new AbortController()
-    request('/programmes/' + programme + '/syllabus-pdf', {token, file:true, signal:controller.signal})
+    request('/programmes/' + programme + '/syllabus-pdf?batch=' + batch, {token, file:true, signal:controller.signal})
       .then(setFile)
       .catch(failure => {
         if (!controller.signal.aborted) setError(failure.message)
       })
     return () => controller.abort()
-  }, [programme, token])
+  }, [programme, batch, token])
   return error ? <ErrorText message={error}/> : file ? <SyllabusPdfPreview file={file}/>
     : <p role="status">Loading syllabus PDF…</p>
 }
 
-export function SyllabusPdfViewer({options, token, initialProgramme, close}) {
+export function SyllabusPdfViewer({options, token, initialProgramme, initialBatch, close}) {
   const dialog = useRef(null)
   const [programme,setProgramme] = useState(() => options.programmes.some(item => item._id === initialProgramme)
     ? initialProgramme : options.programmes.length === 1 ? options.programmes[0]._id : '')
+  const [batch,setBatch] = useState(initialBatch || '')
+  const ids = options.programmes.find(item => item._id === programme)?.batches ?? []
+  const selected = ids.includes(batch) ? batch : ids.length === 1 ? ids[0] : ''
   useEffect(() => {
     const element = dialog.current
     element.showModal()
@@ -124,14 +127,21 @@ export function SyllabusPdfViewer({options, token, initialProgramme, close}) {
     </div>
     <div className="modal-form">
       <label>Programme
-        <select value={programme} onChange={event => setProgramme(event.target.value)}>
+        <select value={programme} onChange={event => {setProgramme(event.target.value); setBatch('')}}>
           <option value="">Select programme</option>
           {options.programmes.map(item => <option value={item._id} key={item._id}>
             {item.name} · {options.colleges.find(college => college._id === item.college)?.name}
           </option>)}
         </select>
       </label>
-      {programme && <SavedSyllabusPdf key={programme} {...{programme,token}}/>}
+      {programme && <label>Batch
+        <select value={selected} onChange={event => setBatch(event.target.value)}>
+          <option value="">Select batch</option>
+          {options.batches.filter(item => ids.includes(item._id)).map(item =>
+            <option key={item._id} value={item._id}>{batchLabel(options,item)}</option>)}
+        </select>
+      </label>}
+      {selected && <SavedSyllabusPdf key={programme + selected} batch={selected} {...{programme,token}}/>}
     </div>
   </dialog>
 }
