@@ -146,6 +146,7 @@ h1,h2,h3,p { margin: 0; }
 .record-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .attendance-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #ece7e5; }
 .attendance-controls p { margin: 4px 0 0; }
+.trainer-days { max-height: 230px; overflow-y: auto; padding-right: 8px; }
 .overview-attendance { margin-bottom: 18px; }
 .overview-attendance .attendance-controls { border-bottom: 0; }
 .filters { padding: 12px 19px; border-block: 1px solid var(--line); background: #fcfaf9; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }

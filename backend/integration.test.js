@@ -5,7 +5,7 @@ import test from 'node:test'
 import mongoose from 'mongoose'
 import { createApp } from './app.js'
 import { connect, migrateProgrammeBatches } from './config.js'
-import { Programme, Lesson, Report, SyllabusPdf, User, istDay } from './models.js'
+import { Session, Programme, Lesson, Report, SyllabusPdf, User, istDay } from './models.js'
 import { seedTestFixtures, testPassword } from './test-fixtures.js'
 
 const uri = process.env.TEST_MONGODB_URI
@@ -93,6 +93,8 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     const shifts = await Promise.all(Array.from({length: 2}, () =>
       post('/attendance/check-in',trainerToken,undefined,200)))
     assert.equal(shifts[0]._id,shifts[1]._id)
+    const openDay = await call('/dashboard?from=' + istDay(),{token:trainerToken})
+    assert.equal(openDay.attendedDays[trainer._id],1)
     const result = await call('/attendance?from=' + istDay(),{token:trainerToken})
     assert.equal(result.total,1)
     assert.ok(result.items[0].login)
@@ -305,6 +307,28 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     assert.deepEqual(Buffer.from((await SyllabusPdf.findOne({programme:programme._id,batch:other})).data),original)
   })
 
+  await t.test('Multi-batch reports and historical entries preserve distinct attendance', async () => {
+    const teacher = programme.trainers[0]
+    const batches = (await Programme.findById(programme._id)).batches.map(String)
+    const entry = {programme:programme._id,batch:batches,day:6,date:istDay(),topics:'Arrays',practical:'Search'}
+    const saved = await post('/taught',trainerToken,entry)
+    assert.equal(saved.lessons.length,2)
+    assert.equal(await Report.countDocuments({lesson:{$in:saved.lessons},trainer:teacher}),2)
+    await post('/taught',trainerToken,{...entry,day:4,date:lesson.date,batch:[...batches].reverse()},409)
+    assert.equal(await Lesson.countDocuments({programme:programme._id,day:4}),1)
+    const old = {...entry,day:7,date:lesson.date,trainer:teacher}
+    await post('/taught',trainerToken,old,403)
+    await post('/taught',adminToken,{...old,trainer:mentor._id},404)
+    const history = await post('/taught',adminToken,old)
+    assert.equal(await Report.countDocuments({lesson:{$in:history.lessons},trainer:teacher,date:lesson.date}),2)
+    const path = '/dashboard?programme=' + programme._id + '&trainer=' + teacher
+    const days = async range => (await call(path + range,{token:adminToken})).attendedDays
+    assert.deepEqual(await days('&from=' + istDay()),{[teacher]:1})
+    assert.deepEqual(await days(''),{[teacher]:2})
+    await Session.create({user:teacher,role:'trainer',date:lesson.date,login:new Date(lesson.date + 'T07:00:00Z'),open:false})
+    assert.deepEqual(await days('&to=' + lesson.date),{[teacher]:1})
+  })
+
   await t.test('Only the first administrator can create manager accounts', async () => {
     const managerAccount = {name:'Training Manager', email:'manager@tfi.example', password:testPassword}
     assert.equal((await call('/options',{token:adminToken})).canCreateManagers,true)
@@ -318,6 +342,14 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     const managerOptions = await call('/options',{token:managerToken})
     assert.equal(managerOptions.canCreateManagers,false)
     assert.ok(managerOptions.trainers.length)
+    const resetPath = '/trainers/' + mentor._id + '/password'
+    const reset = {password:randomUUID()}
+    await put(resetPath,trainerToken,reset,403)
+    await put(resetPath,managerToken,reset,403)
+    await put(resetPath,adminToken,{password:'short'},400)
+    await put(resetPath,adminToken,reset,204)
+    await call('/me',{token:mentorToken,status:401})
+    await login('mentor',200,reset.password)
     assert.ok((await call('/dashboard',{token:managerToken})).activeTrainers > 0)
     await post('/colleges',managerToken,{name:'Manager College',location:'Test Campus'})
     await post('/managers',managerToken,{...managerAccount,email:'another-manager@tfi.example'},403)

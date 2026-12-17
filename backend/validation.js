@@ -21,7 +21,8 @@ export const schemas = {
     .refine(x => x.batches.length && new Set(x.batches).size === x.batches.length, 'Select at least one batch without duplicates')
     .refine(x => x.start <= x.end && new Set(x.trainers).size === x.trainers.length, 'Check programme dates and trainer selections'),
   syllabus: syllabusDay.extend({programme: id, batch:id.optional()}),
-  taught: syllabusDay.omit({assignment:true}).extend({programme:id, batch:id.optional()}),
+  trainerPassword: z.object({password}),
+  taught: syllabusDay.omit({assignment:true}).extend({programme:id, batch:batchSelection, trainer:id.optional()}),
   syllabusImport: z.object({programme: id, batch:batchSelection, days: z.array(syllabusDay).min(1).max(200)})
     .refine(value => new Set(value.days.map(row => row.day)).size === value.days.length, {
       path: ['days'], message: 'Each day number must appear once'

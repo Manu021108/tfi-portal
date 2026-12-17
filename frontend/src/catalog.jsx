@@ -100,15 +100,22 @@ const planDetails = row => [
   ['Planned date (IST)',date(row.date)],['Planned topics',row.topics],
   ['Planned practicals',row.practical],['Planned assignment',row.assignment]
 ]
-export function taughtForm(options) {
+export function taughtForm(options, historical = false) {
+  const programme = values => options.programmes.find(item => item._id === values.programme)
   return {
-    title:'Add taught syllabus', action:'Save as completed', path:'/taught',
-    success:'Taught syllabus saved. You can add attendance counts and notes using Edit report.',
-    reset:{programme:['batch']},
-    initial:{date:todayInIndia(), programme:options.programmes.length === 1 ? options.programmes[0]._id : ''},
+    title:historical ? 'Add previous training record' : 'Add taught syllabus',
+    action:'Save as completed', path:'/taught',
+    success:historical ? 'Training records saved. Check-in attendance is unchanged.' : 'Taught syllabus saved for the selected batches.',
+    reset:{programme:['batches','trainer']},
+    initial:{date:historical ? '' : todayInIndia(), programme:options.programmes.length === 1 ? options.programmes[0]._id : ''},
+    transform:({batches,...body}) => ({...body,batch:batches}),
     fields:[
-      pick('programme','Programme',toOptions(options.programmes)),batchField(options),
-      number('day','Day number',1,1000), dateField('date','Training date (IST)'),
+      pick('programme','Programme',toOptions(options.programmes)),
+      ...(historical ? [pick('trainer','Trainer',v => toOptions(options.trainers.filter(t => programme(v)?.trainers.includes(t._id))))] : []),
+      field('batches','Batches taught','multiple',{
+        initial:[],choices:v => batchOptions(options,b => programme(v)?.batches.includes(b._id))
+      }),
+      number('day','Day number',1,1000), field('date','Training date (IST)','date',{max:todayInIndia()}),
       textArea('topics','Topics taught',false), textArea('practical','Practicals conducted (optional)')
     ]
   }
@@ -174,7 +181,17 @@ export function columnsFor(key, options, isAdmin, open) {
   const trainerColumn = isAdmin ? [['Trainer',trainer]] : []
   const editing = isAdmin && suffix[key] ? [['Actions',row => edit('Edit',() => open(catalogForm(key,row,options,isAdmin)))]] : []
   const columns = {
-    trainers: [['Trainer',x => title(x.name)],['Email',x => x.email],['Access',x => <Status value={x.active ? 'active' : 'inactive'}/>]],
+    trainers: [['Trainer',x => title(x.name)],
+      ...(options.isAdministrator ? [['Password',row => edit('Reset password',() => open({
+        title:'Reset password for ' + row.name, action:'Reset password', method:'PUT',
+        path:'/trainers/' + row._id + '/password',success:'Password updated. Previous sessions have ended.',
+        details:[['Trainer account',row.email]],fields:[field('password','New password (at least 8 characters)','password'),
+          field('confirm','Confirm new password','password')],
+        transform:({password,confirm}) => {
+          if (password !== confirm) throw new Error('Passwords do not match.')
+          return {password}
+        }
+      }))]] : []),['Email',x => x.email],['Access',x => <Status value={x.active ? 'active' : 'inactive'}/>]],
     colleges: [['College',x => title(x.name)],['Location',x => x.location]],
     departments: [['Department',x => title(x.name)],['College',x => name('colleges',x.college)]],
     batches: [['Batch',x => title(x.name)],['College',x => name('colleges',x.college)],['Department',x => name('departments',x.department)],['Capacity',x => x.size]],

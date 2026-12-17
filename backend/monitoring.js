@@ -241,9 +241,9 @@ export function registerMonitoring(app) {
       ...(!isAdmin ? {trainers: req.user._id} : f.trainer ? {trainers: f.trainer} : {}),
       ...(f.from && {end: {$gte: f.from}}), ...(f.to && {start: {$lte: f.to}})
     }
-    const attendance = await attendanceQuery(f, req.user)
+    const attendance = {...await attendanceQuery(f, req.user), login:{$type:'date'}}
     const reportsQuery = await reportQuery(f, req.user, false)
-    const [programmes, progress, reports, feedback, pendingCorrections, activeTrainers, colleges, today] = await Promise.all([
+    const [programmes, progress, reports, feedback, pendingCorrections, activeTrainers, colleges, attended, today] = await Promise.all([
       Programme.find(programmeFilter).select('name college batches start end trainers').sort({start: -1}).lean(),
       Lesson.aggregate([...(await progressStages(f, req.user)), {$group: {_id: '$status', count: {$sum: 1}}}]),
       page(Report, reportsQuery, {...f, page: 1, limit: 5}, byDate),
@@ -251,6 +251,11 @@ export function registerMonitoring(app) {
       Session.countDocuments({...attendance, 'correction.status': 'pending'}),
       isAdmin && !isScoped ? User.countDocuments({role: 'trainer', active: true}) : null,
       isAdmin && !isScoped ? College.countDocuments() : null,
+      Session.aggregate([
+        {$match:attendance},
+        {$group:{_id:{trainer:'$user',date:'$date'}}},
+        {$group:{_id:'$_id.trainer',days:{$sum:1}}}
+      ]),
       Session.aggregate([
         {$match: {...attendance, date: istDay(), ...(f.from && f.from > istDay() || f.to && f.to < istDay() ? {_id: {$exists: false}} : {})}},
         ...attendanceFields,
@@ -265,6 +270,7 @@ export function registerMonitoring(app) {
       programmes: programmes.slice(0, 5), programmeCount: programmes.length,
       progress: Object.fromEntries(progress.map(x => [x._id, x.count])),
       reports, feedback, pendingCorrections, activeTrainers: scopedTrainers,
+      attendedDays: Object.fromEntries(attended.map(row => [String(row._id),row.days])),
       colleges: colleges ?? new Set(programmes.map(x => String(x.college))).size,
       today: today[0] ?? {count: 0, minutes: 0, open: 0}
     })

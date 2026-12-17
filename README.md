@@ -49,8 +49,16 @@ The first administrator can open their account menu and choose **Create manager*
 
 1. Sign in as an admin and create a college, department and batch. Select one or more batches from that college when adding or editing a programme. Assign trainers to the programme. Create syllabus days for each batch separately.
 2. Sign in as that trainer. Open **Attendance** and select **Check in**.
-3. On **Overview**, choose **Add taught syllabus**, select the programme and batch, then enter the day, date, topics and practicals. Each batch can have its own Day 1. To report against an existing plan, open **Day-wise syllabus**, select **Record topics taught** for an assigned day, and save the daily report. Reports open on the scheduled day. Submit any training feedback under **Feedback**, then select **Check out** under **Attendance** when you finish.
+3. On **Overview**, choose **Add taught syllabus**, select the programme and one or more batches, then enter the day, date, topics and practicals. Each batch can have its own Day 1. To report against an existing plan, open **Day-wise syllabus**, select **Record topics taught** for an assigned day, and save the daily report. Reports open on the scheduled day. Submit any training feedback under **Feedback**, then select **Check out** under **Attendance** when you finish.
 4. Sign back in as admin to review **Attendance**, **Syllabus progress**, **Daily reports** and **Feedback**. Open **College summaries** for DPR figures, or export filtered data from the monitoring screens.
+
+### Attendance and historical records
+
+Overview counts each trainer's distinct IST check-in dates, including open shifts. Administrators can filter by college, programme, trainer and date range. Programme filters use trainer assignments and programme dates because check-ins are shared across batches.
+
+Administrators can use **Add previous training record** in Overview or Daily reports for an assigned trainer. Choose a date within the programme through today. This records completed work without creating attendance. Select multiple batches only when the day, topics and practicals match. Multi-batch saves require Atlas or a MongoDB replica set and apply together.
+
+Under **Trainers**, administrators can reset a trainer's password. This ends the trainer's signed-in sessions and preserves attendance and reports.
 
 ### Import a syllabus from PDF
 

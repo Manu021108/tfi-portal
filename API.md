@@ -13,14 +13,15 @@ Managers can use the same training workspace endpoints as administrators. Only t
 | POST `/password` | Authenticated | Body `{current,password}`; invalidates existing tokens and returns 204 |
 | GET `/options` | Authenticated | Role-scoped lookup data and the `canCreateManagers` permission |
 | POST `/managers` | First administrator | Create a manager with `{name,email,password}`. Returns 201 with the public account. |
-| GET `/dashboard` | Authenticated | Programme, attendance and report counts and recent reports |
+| GET `/dashboard` | Authenticated | Includes `attendedDays` keyed by trainer ID for distinct filtered IST check-in dates. Missing entries indicate zero. |
 | GET `/trainers`, `/colleges`, `/departments`, `/batches` | Admin or manager | Paginated catalogue |
 | GET `/programmes`, `/syllabus` | Authenticated | Admin sees matching records; trainers see assigned programmes and syllabus |
 | POST `/{resource}` | Admin or manager | Create a catalogue record; returns 201 |
 | PUT `/{resource}/:id` | Admin or manager | Update a catalogue record using the complete editable payload |
 | GET `/attendance` | Authenticated | Attendance shifts with recorded and effective times, shift minutes and daily total |
 | GET `/attendance/current` | Trainer | Today's attendance in IST, as `{_id, login, logout}` or `null` |
-| POST `/taught` | Assigned trainer | Record `{programme, batch, day, date, topics, practical}` for one batch. Returns 201 with `{lesson}`. |
+| POST `/taught` | Assigned trainer or administrator | Record `{programme, batch, day, date, topics, practical}`. Batch accepts an ID or array of IDs. Administrators must supply an assigned `trainer` ID. Returns 201 with `{lesson, lessons}`. |
+| PUT `/trainers/:id/password` | Administrator | Submit `{password}` to reset a trainer password and invalidate previous sessions. Returns 204. |
 | POST `/syllabus/import` | Admin or manager | Import up to 200 syllabus days for each selected batch from `{programme, batch, days}` where `batch` is an ID or an array of IDs. Each day has `day`, `date`, `topics`, `practical`, and `assignment`. Returns 201 with `{count}`. |
 | PUT `/programmes/:id/syllabus-pdf?batch=:batchId` | Admin or manager | Repeat the `batch` parameter for multiple batches. Save or replace the original document using a raw `application/pdf` body up to 10 MB. Returns 204. |
 | GET `/programmes/:id/syllabus-pdf?batch=:batchId` | Admin, manager or assigned trainer | Download the original PDF for the selected batch. |

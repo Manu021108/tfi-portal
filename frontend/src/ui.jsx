@@ -20,11 +20,11 @@ export function batchLabel(options, batch) {
   return [batch?.name, department?.name].filter(Boolean).join(' / ')
 }
 
-export function Filters({value, change, definitions, options}) {
+export function Filters({value, change, definitions, options, search = true}) {
   const list = key => key === 'programme' ? [...options.programmes, ...(options.history ?? [])] :
     options[{college:'colleges',trainer:'trainers',batch:'batches'}[key]] ?? []
   return <form className="filters" onSubmit={event => event.preventDefault()}>
-    <label className="search"><Search size={17} /><input aria-label="Search records" placeholder="Search records" value={value.q ?? ''} onChange={e => change('q', e.target.value)} /></label>
+    {search && <label className="search"><Search size={17} /><input aria-label="Search records" placeholder="Search records" value={value.q ?? ''} onChange={e => change('q', e.target.value)} /></label>}
     {definitions.map(key => <label key={key}>
       <span>{({college:'College',batch:'Batch',trainer:'Trainer',programme:'Programme',from:'From date',to:'To date'})[key]}</span>
       {['from','to'].includes(key)
@@ -114,7 +114,7 @@ export function Modal({definition, close, submit}) {
           <div className="choices">{entries.length ? entries.map(x => <label className="check" key={x.value}>
             <input type="checkbox" checked={value.includes(x.value)} onChange={e => change(key,e.target.checked
               ? [...value, x.value] : value.filter(v => v !== x.value))} />{x.label}
-          </label>) : <span>{key === 'batches' ? (values.college ? 'No batches available for this college' : 'Select a college first') : 'No trainers available'}</span>}</div>
+          </label>) : <span>{key === 'batches' ? (definition.path === '/taught' ? 'Select a programme first' : values.college ? 'No batches available for this college' : 'Select a college first') : 'No trainers available'}</span>}</div>
         </fieldset>
         return <label key={key} className={type === 'checkbox' ? 'check' : ''}>
           <span>{label}</span>

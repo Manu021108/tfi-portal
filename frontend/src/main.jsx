@@ -5,7 +5,7 @@ import {
   FileBarChart2, GraduationCap, LayoutDashboard, LockKeyhole, LogOut, Menu, MessageSquare, Plus, RefreshCw, UsersRound, X
 } from 'lucide-react'
 import { onSessionEnded, queryString, request, time } from './api'
-import { addLabel, catalogForm, columnsFor, exportKinds, filterFields, names } from './catalog'
+import { addLabel, catalogForm, columnsFor, exportKinds, filterFields, names, taughtForm } from './catalog'
 import { Dashboard } from './dashboard'
 import { SyllabusImport } from './syllabus-import'
 import { SyllabusPdfViewer } from './syllabus-preview'
@@ -162,6 +162,8 @@ function Records({tab, initialFilters, options, admin, token, revision, open, no
   return <section className="card records">
     <div className="records-head"><div><h1>{names[tab][0]}</h1><p>{names[tab][1]}</p></div>
       <div className="record-actions">
+        {options.isAdministrator && tab === 'reports' && <button className="button primary" onClick={() => open(taughtForm(options,true))}>
+          <Plus size={17}/>Add previous training record</button>}
         {!admin && tab === 'reports' && <button className="button primary" onClick={() => navigate('syllabus')}>
           <Plus size={17}/>Record topics taught</button>}
         {admin && exportKinds.includes(tab) && <button className="button secondary" disabled={exporting} onClick={download}>
@@ -192,10 +194,18 @@ function Records({tab, initialFilters, options, admin, token, revision, open, no
 }
 
 function Overview({options, admin, token, user, revision, open, navigate}) {
-  const {data,error,loading} = useRemote('/dashboard', token, revision)
-  if (loading) return <Loading/>
-  if (error) return <ErrorText message={error}/>
-  return <Dashboard {...{data,options,admin,user,navigate,open}}/>
+  const [filters,setFilters] = useState({})
+  const {data,error,loading} = useRemote('/dashboard' + queryString(filters), token, revision)
+  function change(key,value) {
+    setFilters(current => ({...current,[key]:value,...(key === 'college' && {programme:''})}))
+  }
+  return <>
+    {admin && <section className="card overview-attendance">
+      <Filters definitions={filterFields.attendance} value={filters} {...{options,change}} search={false}/>
+    </section>}
+    {loading ? <Loading/> : error ? <ErrorText message={error}/> :
+      <Dashboard {...{data,options,admin,user,navigate,open,filters}}/>}
+  </>
 }
 
 function Portal({token,user,onExit}) {
@@ -252,7 +262,7 @@ function Portal({token,user,onExit}) {
     setModal(null)
     setRevision(value => value + 1)
     if (definition.path === '/taught') {
-      setSavedBatch({programme:payload.programme, batch:payload.batch})
+      setSavedBatch({programme:payload.programme, batch:payload.batches.length === 1 ? payload.batches[0] : '',from:payload.date,to:payload.date})
       navigate('syllabus')
     }
     notify(definition.success ?? 'Changes saved.')

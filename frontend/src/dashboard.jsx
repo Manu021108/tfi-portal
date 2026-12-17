@@ -12,7 +12,12 @@ const phases = [
 ]
 const colors = ['#f9e7e9','#f4ede8','#e9edf7','#f2e8f4']
 
-export function Dashboard({data, options, admin, user, navigate, open}) {
+export function Dashboard({data, options, admin, user, navigate, open, filters}) {
+  const roster = admin ? options.trainers.filter(person =>
+    (!filters.trainer || filters.trainer === person._id) &&
+    ((!filters.college && !filters.programme) || data.attendedDays[person._id] ||
+      options.programmes.some(p => (!filters.college || filters.college === p.college) &&
+        (!filters.programme || filters.programme === p._id) && p.trainers.includes(person._id)))) : []
   const status = data.progress
   const total = phases.reduce((sum,[key]) => sum + (status[key] ?? 0), 0)
   const completed = status.completed ?? 0
@@ -25,7 +30,7 @@ export function Dashboard({data, options, admin, user, navigate, open}) {
   ] : [
     ['Assigned programmes',data.programmeCount,'Programmes on your schedule',BookOpen,'programmes'],
     ['Colleges',data.colleges,'Institutions on your schedule',Building2,'programmes'],
-    ['Completed days',completed,'Syllabus days you completed',CheckCircle2,'syllabus'],
+    ['Days attended',data.attendedDays[user._id] ?? 0,'Distinct check-in dates (IST)',CheckCircle2,'attendance'],
     ['Today’s hours',hours(data.today.minutes),'Recorded in Indian Standard Time',Clock3,'attendance']
   ]
   const programme = id => [...options.programmes,...(options.history ?? [])].find(x => x._id === id)
@@ -56,9 +61,20 @@ export function Dashboard({data, options, admin, user, navigate, open}) {
           {admin ? 'Review daily reports' : 'Open day-wise syllabus'} <ArrowRight size={16}/></button>
       </div>
     </section>
+    {admin && <section className="card panel">
+      <div className="panel-head"><div><h2>Days attended by trainer</h2>
+        <p>Each check-in date counts once in IST, even across batches. Programme filters use assignments and programme dates.</p>
+      </div>
+      {options.isAdministrator && <button className="button primary" onClick={() => open(taughtForm(options,true))}>
+        Add previous training record</button>}</div>
+      <div className="trainer-days">{roster.map(person => <div className="attendance-line" key={person._id}>
+        <span>{person.name}</span><strong>{data.attendedDays[person._id] ?? 0}</strong>
+      </div>)}</div>
+      {!roster.length && <p>No matching trainers.</p>}
+    </section>}
     {!admin && <section className="card panel panel-head">
       <div><h2>Taught syllabus</h2><p>{options.programmes.length
-        ? 'Record topics and practicals for one batch and training day.'
+        ? 'Select one or more batches that covered the same topics and practicals.'
         : 'A programme assignment is required to record a day.'}</p></div>
       <button className="button primary" disabled={!options.programmes.length}
         onClick={() => open(taughtForm(options))}>Add taught syllabus</button>

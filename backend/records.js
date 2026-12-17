@@ -152,7 +152,7 @@ export function registerRecords(app) {
       isAdmin ? User.find({role: 'trainer'}).select('name active').sort({name: 1}).lean() : [],
       canCreateManagers(req.user)
     ])
-    res.json({programmes, history, colleges, departments, batches, trainers, canCreateManagers: mayCreateManagers})
+    res.json({isAdministrator:req.user.role === 'admin', programmes, history, colleges, departments, batches, trainers, canCreateManagers: mayCreateManagers})
   })
 
   for (const [resource, model] of Object.entries(resources)) {
@@ -213,24 +213,51 @@ export function registerRecords(app) {
     })
   }
 
-  app.post('/api/taught', trainer, async (req, res) => {
-    const {programme, batch:requested, day, date, topics, practical} = schemas.taught.parse(req.body)
-    const assigned = await Programme.findOne({_id:programme, trainers:req.user._id})
+  app.put('/api/trainers/:id/password', async (req,res) => {
+    if (req.user.role !== 'admin') fail(403, 'Administrator access required')
+    const {password} = schemas.trainerPassword.parse(req.body)
+    const query = {_id:id.parse(req.params.id),role:'trainer'}
+    const result = await User.updateOne(query, {
+      $set:{passwordHash:await bcrypt.hash(password,12)}, $inc:{version:1}
+    })
+    if (!result.matchedCount) fail(404, 'Trainer not found')
+    res.sendStatus(204)
+  })
+
+  app.post('/api/taught', async (req, res) => {
+    const {programme, batch:requested, trainer, day, date, topics, practical} = schemas.taught.parse(req.body)
+    if (req.user.role !== 'admin' && (req.user.role !== 'trainer' || trainer))
+      fail(403, 'Only administrators can enter records for another trainer')
+    const teacher = req.user.role === 'admin' ? trainer : req.user._id
+    if (!teacher) fail(400, 'Select a trainer')
+    const assigned = await Programme.findOne({_id:programme, trainers:teacher})
     if (!assigned) fail(404, 'Assigned programme not found')
-    const batch = selectedBatch(assigned, requested)
+    const batches = selectedBatches(assigned, requested)
     if (date < assigned.start || date > assigned.end || date > istDay())
       fail(400, 'Choose a programme date up to today (IST)')
-    const lesson = await Lesson.findOneAndUpdate({programme, batch, day}, {
-      $setOnInsert:{programme, batch, day, date, topics, practical, assignment:'', addedBy:req.user._id}
-    }, {upsert:true, returnDocument:'after'})
-    if (lesson.date !== date) fail(409, 'Day ' + day + ' is scheduled for ' + lesson.date)
-    const key = {lesson:lesson._id, trainer:req.user._id}
-    const result = await Report.updateOne(key, {$setOnInsert:{
-      ...key, programme, batch, date, topics, practical, status:'completed',
-      participation:0, assignment:'', summary:'', challenges:''
-    }}, {upsert:true})
-    if (!result.upsertedCount) fail(409, 'This day already has a report. Use Edit report in Day-wise syllabus.')
-    res.status(201).json({lesson:lesson._id})
+    const save = async session => {
+      const lessons = []
+      for (const batch of batches) {
+        const lesson = await Lesson.findOneAndUpdate({programme, batch, day}, {
+          $setOnInsert:{programme, batch, day, date, topics, practical, assignment:'', addedBy:req.user._id, createdAt:new Date(), updatedAt:new Date()}
+        }, {upsert:true, returnDocument:'after', session, timestamps:false})
+        const conflict = async message => {
+          const item = await Batch.findById(batch).session(session ?? null)
+          fail(409, item.name + ' / Day ' + day + ' ' + message + '. No records were added.')
+        }
+        if (lesson.date !== date) await conflict('is scheduled for ' + lesson.date)
+        const key = {lesson:lesson._id, trainer:teacher}
+        const result = await Report.updateOne(key, {$setOnInsert:{
+          ...key, programme, batch, date, topics, practical, status:'completed',
+          participation:0, assignment:'', summary:'', challenges:'', createdAt:new Date(), updatedAt:new Date()
+        }}, {upsert:true, session, timestamps:false})
+        if (!result.upsertedCount) await conflict('already has a report')
+        lessons.push(lesson._id)
+      }
+      return lessons
+    }
+    const lessons = batches.length === 1 ? await save() : await Lesson.db.transaction(save)
+    res.status(201).json({lesson:lessons[0], lessons})
   })
 
   app.put('/api/reports/:lesson', trainer, async (req, res) => {
