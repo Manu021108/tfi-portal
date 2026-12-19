@@ -19,6 +19,7 @@ const small = value => value ? <span className="cell-text" title={value}>{value}
 const edit = (label, action) => <button className="row-action" onClick={action}><Pencil size={14}/>{label}</button>
 
 export const names = {
+  projects: ['Projects','Project titles and latest status updates.'],
   dashboard: ['Overview','Daily activity, programme delivery and attendance at a glance.'],
   trainers: ['Trainers','Manage trainer accounts and access.'],
   colleges: ['Colleges','Maintain the colleges where TFI delivers training.'],

@@ -13,13 +13,14 @@ import { ErrorText, field, Filters, Loading, Modal, Table } from './ui'
 import './style.css'
 
 const navigation = [
+  ['projects','Projects',ClipboardList],
   ['dashboard','Overview',LayoutDashboard], ['trainers','Trainers',UsersRound], ['colleges','Colleges',Building2],
   ['departments','Departments',GraduationCap], ['batches','Batches',UsersRound], ['programmes','Programmes',BookOpen],
   ['syllabus','Day-wise syllabus',CalendarDays], ['attendance','Attendance',Clock3], ['progress','Syllabus progress',Activity],
   ['reports','Daily reports',ClipboardList], ['feedback','Feedback',MessageSquare], ['summaries','College summaries',FileBarChart2]
 ]
 const storageKey = 'tfi.portal.token'
-const trainerTabs = new Set(['dashboard','programmes','syllabus','attendance','reports','feedback'])
+const trainerTabs = new Set(['dashboard','projects','programmes','syllabus','attendance','reports','feedback'])
 const logo = <img src="/tfi-logo.png" alt="Techno Future India · Learn Today, Lead Tomorrow" />
 
 function Login({onLogin, notice}) {
@@ -193,6 +194,76 @@ function Records({tab, initialFilters, options, admin, token, revision, open, no
   </section>
 }
 
+function Projects({options,admin,token,revision,overview=false}) {
+  const [version,reload] = useState(0)
+  const {data,error,loading} = useRemote('/projects',token,revision + version)
+  const [edit,setEdit] = useState(null)
+  const [busy,setBusy] = useState(false)
+  const [problem,setProblem] = useState('')
+  const [notice,setNotice] = useState('')
+  async function save(event) {
+    event.preventDefault()
+    const body = Object.fromEntries(new FormData(event.currentTarget))
+    if (body.allocated) body.allocated = Number(body.allocated)
+    setBusy(true)
+    setProblem('')
+    setNotice('')
+    try {
+      await request(edit ? '/projects/' + edit._id : '/projects',{
+        token,method:edit ? 'PUT' : 'POST',body
+      })
+      setEdit(null)
+      setNotice('Project saved.')
+      reload(v => v + 1)
+    } catch (failure) {
+      setProblem(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (loading) return <Loading/>
+  if (error) return <ErrorText message={error}/>
+  const allocation = data[0]
+  const canAdd = !allocation || allocation.projects.length < allocation.allocated
+  const programme = edit ? edit.programme : allocation?.projects[0]?.programme
+  const assigned = allocation ? options.programmes.some(p => p._id === programme?._id) : options.programmes.length > 0
+  const trainers = new Map(options.trainers.map(t => [t._id,t.name]))
+  const items = data.flatMap(a => a.projects.map(p => ({...p,trainer:trainers.get(a._id),allocated:a.allocated})))
+  const columns = [
+    ...(admin ? [['Trainer',p => p.trainer],['Allocated',p => p.allocated]] : []),
+    ['Project title',p => p.title],['Programme',p => p.programme?.name || 'Unavailable'],
+    ['Status',p => p.status],['Last updated',p => time(p.updated)],
+    ...(!admin ? [['Action',p => <button className="button secondary" disabled={busy}
+      onClick={() => {setEdit(p); setProblem(''); setNotice('')}}>Update</button>]] : [])
+  ]
+  return <section className="card overview-attendance projects">
+    {overview ? <h2>Project updates</h2> : <h1>{admin ? 'Projects' : 'My projects'}</h1>}
+    {!admin && allocation && <p>{programme?.name || 'Programme unavailable'} · {items.length} of {allocation.allocated} allocated projects recorded</p>}
+    {!admin && (edit || (overview && canAdd)) && (assigned ?
+      <form key={edit?._id || 'new'} onSubmit={save}>
+        {!allocation && <label>Projects allocated<input required type="number" min="1" step="1" name="allocated"/></label>}
+        <label>Project title<input required name="title" maxLength={160} defaultValue={edit?.title}/></label>
+        {!allocation && <label>Programme<select required name="programme" defaultValue="">
+          <option value="">Select programme</option>
+          {options.programmes.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
+        </select></label>}
+        <label>Status<select required name="status" defaultValue={edit?.status || ''}>
+          <option value="">Select status</option><option>Built</option><option>Pending</option><option>Progress</option>
+        </select></label>
+        <button className="button primary" disabled={busy}>{edit ? 'Save changes' : 'Add project'}</button>
+        {edit && <button type="button" className="button secondary" disabled={busy}
+          onClick={() => {setEdit(null); setProblem('')}}>Cancel</button>}
+      </form> : <p>A programme assignment is required to record projects.</p>)}
+    {problem && <ErrorText message={problem}/>}
+    {notice && <p role="status">{notice}</p>}
+    {overview ? <a href="#projects">View all projects</a> : <>
+      {!admin && canAdd && <a href="#dashboard">Add a project in Overview</a>}
+      {items.length > 0 ? <Table columns={columns} result={{items,total:items.length,limit:items.length,page:1}}/> :
+        <p>No project updates yet.</p>}
+    </>}
+  </section>
+}
+
 function Overview({options, admin, token, user, revision, open, navigate}) {
   const [filters,setFilters] = useState({})
   const {data,error,loading} = useRemote('/dashboard' + queryString(filters), token, revision)
@@ -200,6 +271,7 @@ function Overview({options, admin, token, user, revision, open, navigate}) {
     setFilters(current => ({...current,[key]:value,...(key === 'college' && {programme:''})}))
   }
   return <>
+    {!admin && <Projects overview {...{options,admin,token,revision}}/>}
     {admin && <section className="card overview-attendance">
       <Filters definitions={filterFields.attendance} value={filters} {...{options,change}} search={false}/>
     </section>}
@@ -282,7 +354,7 @@ function Portal({token,user,onExit}) {
     <aside className={'sidebar ' + (menu ? 'is-open' : '')}>
       <button className="brand" onClick={() => navigate('dashboard')}>{logo}</button>
       <nav aria-label="Portal navigation">
-        {navGroup('Workspace',['dashboard'])}
+        {navGroup('Workspace',['dashboard','projects'])}
         {navGroup('Training management',['trainers','colleges','departments','batches','programmes','syllabus'])}
         {navGroup('Monitoring',['attendance','progress','reports','feedback','summaries'])}
       </nav>
@@ -327,6 +399,7 @@ function Portal({token,user,onExit}) {
         {options.error && <ErrorText message={options.error}/>}
         {options.data && (tab === 'dashboard'
           ? <Overview {...{options:options.data,admin,token,user,revision,open:setModal,navigate}}/>
+          : tab === 'projects' ? <Projects {...{options:options.data,admin,token,revision}}/>
           : <Records key={tab} initialFilters={tab === 'syllabus' ? savedBatch : null} {...{tab,options:options.data,admin,token,revision,open:setModal,notify,navigate,refresh}}/>)}
         <footer className="page-footer"><span>Techno Future India</span><span>Learn Today, Lead Tomorrow</span></footer>
       </main>

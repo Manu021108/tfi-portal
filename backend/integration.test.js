@@ -129,6 +129,34 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     assert.equal(denied.total,0)
   })
 
+  await t.test('Project allocation is entered once and scoped to the trainer', async () => {
+    const project = {title:'Portal',status:'Pending'}
+    const first = {...project,programme:programme._id,allocated:2}
+    await post('/projects',trainerToken,{...project,allocated:2},400)
+    await post('/projects',adminToken,first,403)
+    await post('/projects',mentorToken,first,403)
+    await post('/projects',trainerToken,project,409)
+    await post('/projects',trainerToken,{...first,status:'Unknown'},400)
+    await post('/projects',trainerToken,first)
+    await post('/projects',trainerToken,first,409)
+    await post('/projects',trainerToken,{...project,programme:programme._id},400)
+    await post('/projects',trainerToken,{...project,title:'Dashboard',status:'Progress'})
+    await post('/projects',trainerToken,project,409)
+    assert.deepEqual(await call('/projects',{token:mentorToken}),[])
+    const [record] = await call('/projects',{token:trainerToken})
+    assert.equal(record.allocated,2)
+    assert.equal(record.projects.length,2)
+    assert.equal(record.projects[1].programme._id,programme._id)
+    const path = '/projects/' + record.projects[0]._id
+    await put(path,mentorToken,project,404)
+    await put(path,trainerToken,{...project,programme:programme._id},400)
+    await put(path,trainerToken,first,400)
+    await put(path,trainerToken,{...project,status:'Built'},204)
+    const [updated] = await call('/projects',{token:adminToken})
+    assert.equal(updated.projects[0].status,'Built')
+    assert.equal(updated.projects[0].programme._id,programme._id)
+  })
+
   await t.test('Daily reports, syllabus progress, feedback and CSV exports', async () => {
     const body = {status:'completed',topics:'API design',practical:'Route implementation',
       assignment:'HTTP examples', participation:23, summary:'=formula test with commas, and quotes "yes"',

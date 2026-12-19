@@ -1,3 +1,4 @@
+import { ProjectAllocation } from './models.js'
 import bcrypt from 'bcrypt'
 import { json, raw } from 'express'
 import { User, College, Department, Batch, Programme, SyllabusPdf, Lesson, Report, Feedback, istDay } from './models.js'
@@ -134,6 +135,59 @@ export function registerRecords(app) {
       }
     })
     res.status(201).json({count: days.length})
+  })
+
+  app.get('/api/projects', async (req,res) => {
+    const filter = canManageWorkspace(req.user) ? {} : {_id:req.user._id}
+    res.json(await ProjectAllocation.find(filter).sort({updatedAt:-1}).populate('projects.programme','name').lean())
+  })
+
+  async function projectInput(req, projectId) {
+    const {allocated,...project} = schemas.project.parse(req.body)
+    if (projectId || allocated === undefined) {
+      if (allocated !== undefined || project.programme !== undefined) {
+        fail(400,'Programme and allocation can only be entered on the first project')
+      }
+      // New titles inherit the first programme. Preserve older titles' original assignments on edit.
+      const record = await ProjectAllocation.findById(req.user._id).select('projects.programme projects._id').lean()
+      const source = projectId ? record?.projects.find(p => same(p._id,projectId)) : record?.projects[0]
+      if (!source && projectId) fail(404,'Project not found')
+      if (!source) fail(409,'Enter the allocation and programme with your first project')
+      project.programme = source.programme
+    }
+    if (!project.programme) fail(400,'Select a programme for your first project')
+    if (!await Programme.exists({_id:project.programme, trainers:req.user._id})) {
+      fail(403,'Select a programme assigned to you')
+    }
+    return {allocated, project:{...project,updated:new Date()}}
+  }
+
+  app.post('/api/projects', trainer, async (req,res) => {
+    const {allocated,project} = await projectInput(req)
+    const _id = req.user._id
+    if (allocated !== undefined) {
+      // The trainer ID makes simultaneous first submissions mutually exclusive.
+      try {
+        await ProjectAllocation.create({_id,allocated,projects:[project]})
+      } catch (error) {
+        if (error.code === 11000) fail(409,'Allocation already saved. Refresh to see your projects.')
+        throw error
+      }
+    } else {
+      const result = await ProjectAllocation.updateOne(
+        {_id,$expr:{$lt:[{$size:'$projects'},'$allocated']}}, {$push:{projects:project}})
+      if (!result.matchedCount) fail(409,'Enter your initial allocation or update an existing project if all slots are filled.')
+    }
+    res.status(201).json({saved:true})
+  })
+
+  app.put('/api/projects/:id', trainer, async (req,res) => {
+    const projectId = id.parse(req.params.id)
+    const {project} = await projectInput(req,projectId)
+    const result = await ProjectAllocation.updateOne(
+      {_id:req.user._id,'projects._id':projectId}, {$set:{'projects.$':{...project,_id:projectId}}})
+    if (!result.matchedCount) fail(404,'Project not found')
+    res.sendStatus(204)
   })
 
   app.get('/api/options', async (req, res) => {

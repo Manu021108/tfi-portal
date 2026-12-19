@@ -11,6 +11,11 @@ export const User = model('User', {
   role: {type: String, enum: ['admin', 'manager', 'trainer']}, active: {type: Boolean, default: true},
   version: {type: Number, default: 0}
 })
+export const ProjectAllocation = model('ProjectAllocation', {
+  _id: ref('User'),
+  allocated: Number,
+  projects: [{title:String, programme:ref('Programme'), status:String, updated:Date}]
+})
 export const College = model('College', {name: String, location: String})
 export const Department = model('Department', {name: String, college: ref('College')})
 export const Batch = model('Batch', {name: String, college: ref('College'), department: ref('Department'), size: Number})
