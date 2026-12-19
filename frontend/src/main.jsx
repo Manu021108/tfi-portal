@@ -200,7 +200,25 @@ function Records({tab, initialFilters, options, admin, token, revision, open, no
   </section>
 }
 
-function Projects({options,admin,token,revision,overview=false}) {
+function AddProjectButton() {
+  function openForm() {
+    // A same-origin tab inherits the portal's sessionStorage when opened.
+    const child = window.open('#projects/add', '_blank')
+    if (child) child.opener = null
+    else window.location.hash = 'projects/add'
+  }
+  return <button className="button primary" onClick={openForm}>
+    <Plus size={16}/> Add project
+  </button>
+}
+
+function Projects({options,admin,token,revision}) {
+  const [adding,setAdding] = useState(window.location.hash === '#projects/add')
+  useEffect(() => {
+    const update = () => setAdding(window.location.hash === '#projects/add')
+    window.addEventListener('hashchange',update)
+    return () => window.removeEventListener('hashchange',update)
+  },[])
   const [version,reload] = useState(0)
   const {data,error,loading} = useRemote('/projects',token,revision + version)
   const [edit,setEdit] = useState(null)
@@ -219,6 +237,7 @@ function Projects({options,admin,token,revision,overview=false}) {
         token,method:edit ? 'PUT' : 'POST',body
       })
       setEdit(null)
+      if (adding) window.location.hash = 'projects'
       setNotice('Project saved.')
       reload(v => v + 1)
     } catch (failure) {
@@ -243,11 +262,12 @@ function Projects({options,admin,token,revision,overview=false}) {
       onClick={() => {setEdit(p); setProblem(''); setNotice('')}}>Update</button>]] : [])
   ]
   return <section className="card overview-attendance projects">
-    {overview ? <h2>Project updates</h2> : <h1>{admin ? 'Projects' : 'My projects'}</h1>}
+    <h1>{admin ? 'Projects' : adding && canAdd ? 'Add project' : 'My projects'}</h1>
     {!admin && allocation && <p>{programme?.name || 'Programme unavailable'} · {items.length} of {allocation.allocated} allocated projects recorded</p>}
-    {!admin && (edit || (overview && canAdd)) && (assigned ?
+    {!admin && !adding && !edit && canAdd && <AddProjectButton/>}
+    {!admin && (edit || (adding && canAdd)) && (assigned ?
       <form key={edit?._id || 'new'} onSubmit={save}>
-        {!allocation && <label>Projects allocated<input required type="number" min="1" step="1" name="allocated"/></label>}
+        {!allocation && <label>Number of projects allocated<input required type="number" min="1" step="1" name="allocated"/></label>}
         <label>Project title<input required name="title" maxLength={160} defaultValue={edit?.title}/></label>
         {!allocation && <label>Programme<select required name="programme" defaultValue="">
           <option value="">Select programme</option>
@@ -257,13 +277,13 @@ function Projects({options,admin,token,revision,overview=false}) {
           <option value="">Select status</option><option>Built</option><option>Pending</option><option>Progress</option>
         </select></label>
         <button className="button primary" disabled={busy}>{edit ? 'Save changes' : 'Add project'}</button>
-        {edit && <button type="button" className="button secondary" disabled={busy}
-          onClick={() => {setEdit(null); setProblem('')}}>Cancel</button>}
+        <button type="button" className="button secondary" disabled={busy}
+          onClick={() => {setEdit(null); setProblem(''); if (adding) window.location.hash = 'projects'}}>Cancel</button>
       </form> : <p>A programme assignment is required to record projects.</p>)}
     {problem && <ErrorText message={problem}/>}
     {notice && <p role="status">{notice}</p>}
-    {overview ? <a href="#projects">View all projects</a> : <>
-      {!admin && canAdd && <a href="#dashboard">Add a project in Overview</a>}
+    {!admin && adding && !canAdd && <p>All allocated projects have been recorded.</p>}
+    {(admin || !adding || !canAdd) && <>
       {items.length > 0 ? <Table columns={columns} result={{items,total:items.length,limit:items.length,page:1}}/> :
         <p>No project updates yet.</p>}
     </>}
@@ -277,7 +297,11 @@ function Overview({options, admin, token, user, revision, open, navigate}) {
     setFilters(current => ({...current,[key]:value,...(key === 'college' && {programme:''})}))
   }
   return <>
-    {!admin && <Projects overview {...{options,admin,token,revision}}/>}
+    {!admin && <section className="card overview-attendance project-actions">
+      <h2>Project updates</h2>
+      <button className="button secondary" onClick={() => navigate('projects')}>View all projects</button>
+      <AddProjectButton/>
+    </section>}
     {admin && <section className="card overview-attendance">
       <Filters definitions={filterFields.attendance} value={filters} {...{options,change}} search={false}/>
     </section>}
@@ -292,6 +316,7 @@ function Portal({token,user,onExit}) {
   const allowed = key => Object.hasOwn(names,key) && (admin || trainerTabs.has(key))
   const currentTab = () => {
     const key = window.location.hash.slice(1)
+    if (key === 'projects/add' && !admin) return 'projects'
     return allowed(key) ? key : 'dashboard'
   }
   const [savedBatch,setSavedBatch] = useState(null)
