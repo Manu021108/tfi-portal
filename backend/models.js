@@ -48,6 +48,7 @@ export const Session = model('Session', {
     reviewer: ref('User', false), reviewedAt: Date, note: String
   }
 }, [[{user: 1, date: 1}, {unique: true, partialFilterExpression: {open: true, role: 'trainer'}}],
+    [{login:1}, {partialFilterExpression:{role:'trainer',dailyAttendance:true,open:true}}],
     [{role: 1, date: -1}], [{expires: 1}, {expireAfterSeconds: 0, partialFilterExpression: {role: 'admin'}}],
     [{user: 1, role: 1}, {unique: true, partialFilterExpression: {role: 'trainer-auth'}}],
     [{user: 1, date: 1, dailyAttendance: 1}, {unique: true, partialFilterExpression: {dailyAttendance: true}}],

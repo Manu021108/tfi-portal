@@ -95,6 +95,12 @@ function AttendanceControls({token, revision, refresh}) {
   const [failure,setFailure] = useState('')
   const [message,setMessage] = useState('')
   const completed = Boolean(shift?.logout)
+  useEffect(() => {
+    if (!shift?.autoCheckoutAt || completed) return
+    const remaining = Date.parse(shift.autoCheckoutAt) - Date.now()
+    const timer = setTimeout(refresh, Math.max(5000, remaining + 1000))
+    return () => clearTimeout(timer)
+  }, [shift,completed,refresh])
 
   async function markAttendance() {
     setBusy(true)

@@ -71,7 +71,7 @@ Select **Save PDF for trainers** to publish the original document to all selecte
 ## Attendance and reporting rules
 
 - Trainers can check in and check out once per IST date. The server records both times. Daily totals include any historical shifts recorded before the once-per-day rule.
-- Trainers can check out on the day they checked in. Earlier incomplete shifts remain available for correction and contribute zero minutes until corrected. Signing out of the portal leaves the attendance shift open.
+- Trainers can check out early on the day they checked in. The server automatically closes open daily shifts exactly eight hours after check-in, even after sign-out or across midnight. After downtime it records the original eight-hour deadline. Legacy incomplete shifts remain available for correction.
 - A trainer proposes corrected login and logout times with a reason. An admin approves or rejects the request. Approval changes the effective times and duration while preserving the server-recorded timestamps. The latest decision and note are visible alongside the request. A rejected request can be resubmitted.
 - Attendance belongs to a trainer. College and programme filters match trainers and dates covered by programme assignments, including trainers with historical reports for the programme. Overlapping programmes can therefore show the same shift in individual filtered views.
 - Progress counts one planned entry per syllabus day and assigned trainer. Unassigned syllabus days appear as pending. Reports saved before reassignment remain in history. College participation totals count visits per report, so they can count a student on more than one training day.

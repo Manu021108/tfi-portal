@@ -19,7 +19,7 @@ Managers can use the same training workspace endpoints as administrators. Only t
 | POST `/{resource}` | Admin or manager | Create a catalogue record; returns 201 |
 | PUT `/{resource}/:id` | Admin or manager | Update a catalogue record using the complete editable payload |
 | GET `/attendance` | Authenticated | Attendance shifts with recorded and effective times, shift minutes and daily total |
-| GET `/attendance/current` | Trainer | Today's attendance in IST, as `{_id, login, logout}` or `null` |
+| GET `/attendance/current` | Trainer | Today's attendance in IST, as `{_id, login, logout, autoCheckoutAt}` or `null`. Open daily shifts close eight hours after check-in. |
 | POST `/taught` | Assigned trainer or administrator | Record `{programme, batch, day, date, topics, practical}`. Batch accepts an ID or array of IDs. Administrators must supply an assigned `trainer` ID. Returns 201 with `{lesson, lessons}`. |
 | PUT `/trainers/:id/password` | Administrator | Submit `{password}` to reset a trainer password and invalidate previous sessions. Returns 204. |
 | POST `/syllabus/import` | Admin or manager | Import up to 200 syllabus days for each selected batch from `{programme, batch, days}` where `batch` is an ID or an array of IDs. Each day has `day`, `date`, `topics`, `practical`, and `assignment`. Returns 201 with `{count}`. |

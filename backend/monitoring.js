@@ -115,10 +115,30 @@ async function sendCsv(res, filename, headers, rows, fields) {
   }
 }
 
+const shiftLength = 8 * 3600_000
+const deadline = {$add:['$login',shiftLength]}
+
+export function closeDueShifts(now = new Date()) {
+  return Session.updateMany({
+    role:'trainer', dailyAttendance:true, open:true, logout:null,
+    login:{$lte:new Date(now.getTime() - shiftLength)}
+  }, [{$set:{logout:deadline, open:false}}], {updatePipeline:true})
+}
+
 export function registerMonitoring(app) {
+  // Catch up before reads, even when the service has been asleep.
+  app.use(['/api/attendance','/api/dashboard','/api/export/attendance'], async (req,res,next) => {
+    // Use one timestamp so a manual checkout cannot cross the deadline during the sweep.
+    res.locals.attendanceTime = new Date()
+    await closeDueShifts(res.locals.attendanceTime)
+    next()
+  })
   const ownDay = (req, date) => ({user: req.user._id, role: 'trainer', date})
   const dailyShift = query => Session.findOne(query).sort({open: -1, login: -1})
-  const shiftDetails = shift => shift ? {_id: shift._id, login: shift.login, logout: shift.logout ?? null} : null
+  const shiftDetails = shift => shift ? {
+    _id:shift._id, login:shift.login, logout:shift.logout ?? null,
+    autoCheckoutAt:shift.open && shift.dailyAttendance ? new Date(shift.login.getTime() + shiftLength) : null
+  } : null
 
   app.get('/api/attendance/current', trainer, async (req,res) => {
     res.json(shiftDetails(await dailyShift(ownDay(req, istDay()))))
@@ -144,7 +164,7 @@ export function registerMonitoring(app) {
   })
 
   app.post('/api/attendance/:id/check-out', trainer, async (req,res) => {
-    const now = new Date()
+    const now = res.locals.attendanceTime
     const key = {_id: id.parse(req.params.id), user: req.user._id, role: 'trainer'}
     const shift = await Session.findOneAndUpdate({...ownDay(req, istDay(now)), ...key, open: true}, {
       $set: {logout: now, open: false}

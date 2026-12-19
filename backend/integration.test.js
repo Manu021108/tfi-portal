@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import test from 'node:test'
 import mongoose from 'mongoose'
 import { createApp } from './app.js'
+import { closeDueShifts } from './monitoring.js'
 import { connect, migrateProgrammeBatches } from './config.js'
 import { Session, Programme, Lesson, Report, SyllabusPdf, User, istDay } from './models.js'
 import { seedTestFixtures, testPassword } from './test-fixtures.js'
@@ -69,6 +70,31 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
   const put = (local, token, body, status = 200) => call(local,{method:'PUT',token,body,status})
   const post = (local, token, body, status = 201) => call(local,{method:'POST',token,body,status})
   let adminToken, trainerToken, mentorToken, options, college, department, batch, programme, lesson, mentor
+
+  await t.test('Automatic checkout preserves early exits and catches up across midnight', async () => {
+    const login = new Date('2025-01-01T17:00:00Z')
+    const due = new Date('2025-01-02T01:00:00Z')
+    const shift = {role:'trainer',date:istDay(login),login,open:true,dailyAttendance:true}
+    const rows = await Session.create([
+      {...shift,user:new mongoose.Types.ObjectId()},
+      {...shift,user:new mongoose.Types.ObjectId(),open:false,logout:new Date(+login + 60000)},
+      {...shift,user:new mongoose.Types.ObjectId(),login:new Date(+login + 1)}
+    ])
+    try {
+      await closeDueShifts(new Date(+due - 1))
+      assert.equal((await Session.findById(rows[0]._id)).open,true)
+      await closeDueShifts(due)
+      const closed = await Session.findById(rows[0]._id)
+      assert.equal(closed.open,false)
+      assert.deepEqual(closed.logout,due)
+      assert.equal((await Session.findById(rows[2]._id)).open,true)
+      await closeDueShifts(new Date(+due + 3600000))
+      assert.deepEqual((await Session.findById(rows[2]._id)).logout,new Date(+due + 1))
+      assert.deepEqual((await Session.findById(rows[1]._id)).logout,rows[1].logout)
+    } finally {
+      await Session.deleteMany({_id:{$in:rows.map(row => row._id)}})
+    }
+  })
 
   await t.test('Health, credentials, session rotation and role boundaries', async () => {
     assert.deepEqual(await call('/health'),{ok:true})
@@ -224,6 +250,10 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     const completed = await call('/attendance/current',{token:trainerToken})
     assert.equal(completed._id,shift._id)
     assert.ok(completed.logout)
+    assert.ok(Date.parse(completed.logout) < Date.parse(shift.autoCheckoutAt))
+    assert.equal(completed.autoCheckoutAt,null)
+    await closeDueShifts(new Date(shift.autoCheckoutAt))
+    assert.equal((await call('/attendance/current',{token:trainerToken})).logout,completed.logout)
     await post('/attendance/check-in',trainerToken,undefined,409)
     const today = await call('/attendance?from=' + istDay() + '&trainer=' + programme.trainers[0],{token:adminToken})
     assert.equal(today.total,1)
