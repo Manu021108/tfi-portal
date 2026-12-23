@@ -1,9 +1,13 @@
-import { ProjectAllocation } from './models.js'
+import { StudentAttendance, Assessment, ProjectAllocation } from './models.js'
 import bcrypt from 'bcrypt'
 import { json, raw } from 'express'
 import { User, College, Department, Batch, Programme, SyllabusPdf, Lesson, Report, Feedback, istDay } from './models.js'
 import { batchSelection, id, schemas, trainerEdit } from './validation.js'
 import { admin, trainer, fail, publicUser, canManageWorkspace, canCreateManagers } from './auth.js'
+
+const assessmentName = 'Data Structures and Algorithms-JAVA CSE 2026-27'
+const normalize = name => name.trim().replace(/\s+/g,' ').replace(/\s*-\s*/g,'-').toLowerCase()
+const eligible = p => normalize(p.name) === normalize(assessmentName)
 
 export const resources = {
   trainers: User, colleges: College, departments: Department, batches: Batch, programmes: Programme, syllabus: Lesson
@@ -137,6 +141,55 @@ export function registerRecords(app) {
     res.status(201).json({count: days.length})
   })
 
+  app.get('/api/student-attendance', async (req,res) => {
+    const f = schemas.filters.parse(req.query)
+    const query = {}
+    if (req.user.role === 'trainer') query.trainer = req.user._id
+    else if (f.trainer) query.trainer = f.trainer
+    if (f.from || f.to) query.date = dateRange(f)
+    res.json(await page(StudentAttendance,query,f,{date:-1,_id:-1}))
+  })
+
+  app.put('/api/student-attendance', trainer, async (req,res) => {
+    const {date,count} = schemas.studentAttendance.parse(req.body)
+    if (date > istDay()) fail(400,'Choose today or an earlier date (IST)')
+    const key = {trainer:req.user._id,date}
+    const saved = await StudentAttendance.findOneAndUpdate(key,{$set:{count}},
+      {upsert:true,returnDocument:'after',runValidators:true})
+    res.json(saved)
+  })
+
+  app.get('/api/assessments', async (req,res) => {
+    const f = schemas.filters.parse(req.query)
+    const own = req.user.role === 'trainer'
+    const query = {}
+    if (own) {
+      const assigned = await Programme.find({trainers:req.user._id}).select('name').lean()
+      const ids = assigned.filter(eligible).map(p => p._id)
+      if (!ids.length) fail(403,'This assessment programme is not assigned to you')
+      query.programme = {$in:ids}
+      query.trainer = req.user._id
+    } else if (req.user.role !== 'admin') fail(403,'Administrator access required')
+    res.json(await page(Assessment,query,f,{date:-1,_id:-1}))
+  })
+
+  app.post('/api/assessments', trainer, async (req,res) => {
+    const value = schemas.assessment.parse(req.body)
+    const plan = await Programme.findOne({_id:value.programme,trainers:req.user._id})
+    if (!plan || !eligible(plan)) fail(403,'This assessment programme is not assigned to you')
+    if (value.date < plan.start || value.date > plan.end || value.date > istDay())
+      fail(400,'Choose a programme date up to today (IST)')
+    const ids = value.sections.map(section => selectedBatch(plan,section.batch))
+    if (new Set(ids).size !== ids.length) fail(400,'Select each batch once')
+    for (const section of value.sections) {
+      const rolls = section.students.map(s => s.roll.toLowerCase()).filter(Boolean)
+      if (new Set(rolls).size !== rolls.length) fail(400,'Roll numbers must be unique within each batch')
+      if (section.students.some(s => s.marks > value.maxMarks)) fail(400,'Scores cannot exceed the maximum marks')
+      section.students.sort((a,b) => b.marks - a.marks)
+    }
+    res.status(201).json(await Assessment.create({...value,trainer:req.user._id}))
+  })
+
   app.get('/api/projects', async (req,res) => {
     const filter = canManageWorkspace(req.user) ? {} : {_id:req.user._id}
     res.json(await ProjectAllocation.find(filter).sort({updatedAt:-1}).populate('projects.programme','name').lean())
@@ -206,7 +259,7 @@ export function registerRecords(app) {
       isAdmin ? User.find({role: 'trainer'}).select('name active').sort({name: 1}).lean() : [],
       canCreateManagers(req.user)
     ])
-    res.json({isAdministrator:req.user.role === 'admin', programmes, history, colleges, departments, batches, trainers, canCreateManagers: mayCreateManagers})
+    res.json({assessmentProgrammes:programmes.filter(eligible).map(p => p._id),isAdministrator:req.user.role === 'admin', programmes, history, colleges, departments, batches, trainers, canCreateManagers: mayCreateManagers})
   })
 
   for (const [resource, model] of Object.entries(resources)) {

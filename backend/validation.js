@@ -10,6 +10,15 @@ const account = z.object({ name: line, email, active: z.boolean().default(true),
 const syllabusDay = z.object({day: z.number().int().min(1).max(1000), date: day, topics: long.min(1), practical: long, assignment: long})
 export const batchSelection = z.union([id,z.array(id).min(1)]).optional()
 export const schemas = {
+  studentAttendance:z.strictObject({date:day,count:z.number().int().nonnegative()}),
+  assessment:z.object({
+    programme:id, title:line, date:day, topics:long.min(1), questions:z.string().trim().min(1).max(16000),
+    maxMarks:z.number().positive(),
+    sections:z.array(z.object({
+      batch:id, report:long.min(1),
+      students:z.array(z.object({name:line,roll:z.string().trim().max(80).default(''),marks:z.number().nonnegative()})).min(1).max(10)
+    })).min(1)
+  }),
   project: z.strictObject({
     title: line, programme: id.optional(), status: z.enum(['Built','Pending','Progress']),
     allocated: z.number().int().positive().optional()

@@ -387,6 +387,54 @@ test('Portal API against MongoDB', {skip: !uri && 'Set TEST_MONGODB_URI to run t
     assert.deepEqual(await days('&to=' + lesson.date),{[teacher]:1})
   })
 
+  await t.test('Student counts are independent per trainer and IST date', async () => {
+    const path = '/student-attendance'
+    const date = istDay()
+    const first = await put(path,trainerToken,{date,count:34})
+    const corrected = await put(path,trainerToken,{date,count:35})
+    assert.equal(first._id,corrected._id)
+    assert.equal(corrected.count,35)
+    await put(path,mentorToken,{date,count:0})
+    await put(path,trainerToken,{date:lesson.date,count:20})
+    await put(path,trainerToken,{date,count:-1},400)
+    await put(path,trainerToken,{date,count:1.5},400)
+    await put(path,trainerToken,{date:'2999-01-01',count:1},400)
+    await put(path,adminToken,{date,count:2},403)
+    await put(path,trainerToken,{date,count:1,trainer:mentor._id},400)
+    const today = path + '?from=' + date + '&to=' + date
+    assert.equal((await call(today,{token:adminToken})).total,2)
+    assert.equal((await call(today + '&trainer=' + mentor._id,{token:adminToken})).items[0].count,0)
+    const own = await call(today + '&trainer=' + mentor._id,{token:trainerToken})
+    assert.deepEqual(own.items.map(row => row.count),[35])
+    assert.equal((await call(path,{token:trainerToken})).total,2)
+  })
+
+  await t.test('Assessments follow programme assignments and keep section rankings independent', async () => {
+    const current = await Programme.findById(programme._id).lean()
+    const plan = await post('/programmes',adminToken,{...current,name:'Data Structures and Algorithms-JAVA CSE 2026-27 '})
+    const ids = async token => (await call('/options',{token})).assessmentProgrammes
+    assert.deepEqual(await ids(trainerToken),[plan._id])
+    assert.deepEqual(await ids(mentorToken),[])
+    const sections = plan.batches.map((batch,i) => ({batch,report:'Section '+i,
+      students:[{name:'Student A',marks:7+i},{name:'Student B',marks:9}]}))
+    const exam = {programme:plan._id,title:'Exam 1',date:istDay(),topics:'Arrays',questions:'Find the maximum',maxMarks:10,sections}
+    await post('/assessments',mentorToken,exam,403)
+    await post('/assessments',trainerToken,{...exam,programme:programme._id},403)
+    await post('/assessments',trainerToken,{...exam,sections:[sections[0],sections[0]]},400)
+    await post('/assessments',trainerToken,{...exam,sections:[{...sections[0],batch:college._id}]},400)
+    await post('/assessments',trainerToken,{...exam,maxMarks:8},400)
+    await post('/assessments',trainerToken,{...exam,sections:[{...sections[0],students:Array(11).fill(sections[0].students[0])}]},400)
+    const saved = await post('/assessments',trainerToken,exam)
+    assert.deepEqual(saved.sections.map(s => s.students.map(x => x.marks)),[[9,7],[9,8]])
+    assert.equal((await call('/assessments',{token:trainerToken})).total,1)
+    await put('/programmes/'+plan._id,adminToken,{...plan,trainers:[mentor._id]})
+    assert.deepEqual(await ids(mentorToken),[plan._id])
+    assert.equal((await call('/assessments',{token:mentorToken})).total,0)
+    await call('/assessments',{token:trainerToken,status:403})
+    await post('/assessments',trainerToken,exam,403)
+    assert.equal((await call('/assessments',{token:adminToken})).items[0]._id,saved._id)
+  })
+
   await t.test('Only the first administrator can create manager accounts', async () => {
     const managerAccount = {name:'Training Manager', email:'manager@tfi.example', password:testPassword}
     assert.equal((await call('/options',{token:adminToken})).canCreateManagers,true)

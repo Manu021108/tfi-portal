@@ -19,6 +19,8 @@ const small = value => value ? <span className="cell-text" title={value}>{value}
 const edit = (label, action) => <button className="row-action" onClick={action}><Pencil size={14}/>{label}</button>
 
 export const names = {
+  'student-attendance':['Student attendance','One student count per trainer per day across all batches.'],
+  assessments: ['Assessments','Exam reports and top students by section.'],
   projects: ['Projects','Project titles and latest status updates.'],
   dashboard: ['Overview','Daily activity, programme delivery and attendance at a glance.'],
   trainers: ['Trainers','Manage trainer accounts and access.'],
@@ -36,6 +38,7 @@ export const names = {
 const suffix = {trainers:'trainer',colleges:'college',departments:'department',batches:'batch',programmes:'programme',syllabus:'syllabus day'}
 export const addLabel = key => suffix[key] ? 'Add ' + suffix[key] : key === 'feedback' ? 'Submit feedback' : null
 export const filterFields = {
+  'student-attendance':['trainer','from','to'],
   trainers: [], colleges: [], departments: ['college'], batches: ['college'],
   programmes: ['college','trainer','from','to'], syllabus: ['college','trainer','programme','batch','from','to'],
   attendance: ['college','trainer','programme','from','to'],
@@ -101,6 +104,21 @@ const planDetails = row => [
   ['Planned date (IST)',date(row.date)],['Planned topics',row.topics],
   ['Planned practicals',row.practical],['Planned assignment',row.assignment]
 ]
+export function studentAttendanceForm(row) {
+  const today = todayInIndia()
+  return {
+    title:row ? 'Edit student count' : 'Record student attendance',
+    action:'Save daily count',path:'/student-attendance',method:'PUT',
+    success:'Student attendance saved.',
+    initial:row ?? {date:today},
+    details:row ? undefined : [['Daily total','Saving again for the same date replaces your previous count.']],
+    fields:[
+      field('date','Session date (IST)','date',{max:today,readOnly:Boolean(row)}),
+      field('count','Students attended','number',{min:0})
+    ]
+  }
+}
+
 export function taughtForm(options, historical = false) {
   const programme = values => options.programmes.find(item => item._id === values.programme)
   return {
@@ -182,6 +200,11 @@ export function columnsFor(key, options, isAdmin, open) {
   const trainerColumn = isAdmin ? [['Trainer',trainer]] : []
   const editing = isAdmin && suffix[key] ? [['Actions',row => edit('Edit',() => open(catalogForm(key,row,options,isAdmin)))]] : []
   const columns = {
+    'student-attendance':[
+      ['Session date (IST)',row => title(date(row.date))],...trainerColumn,
+      ['Students attended',row => row.count],
+      ...(!isAdmin ? [['Actions',row => edit('Edit count',() => open(studentAttendanceForm(row)))]] : [])
+    ],
     trainers: [['Trainer',x => title(x.name)],
       ...(options.isAdministrator ? [['Password',row => edit('Reset password',() => open({
         title:'Reset password for ' + row.name, action:'Reset password', method:'PUT',

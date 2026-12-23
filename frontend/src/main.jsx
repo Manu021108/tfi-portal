@@ -5,7 +5,8 @@ import {
   FileBarChart2, GraduationCap, LayoutDashboard, LockKeyhole, LogOut, Menu, MessageSquare, Plus, RefreshCw, UsersRound, X
 } from 'lucide-react'
 import { onSessionEnded, queryString, request, time } from './api'
-import { addLabel, catalogForm, columnsFor, exportKinds, filterFields, names, taughtForm } from './catalog'
+import { addLabel, catalogForm, columnsFor, exportKinds, filterFields, names, taughtForm, studentAttendanceForm } from './catalog'
+import { Assessments } from './assessments'
 import { Dashboard } from './dashboard'
 import { SyllabusImport } from './syllabus-import'
 import { SyllabusPdfViewer } from './syllabus-preview'
@@ -13,14 +14,15 @@ import { ErrorText, field, Filters, Loading, Modal, Table } from './ui'
 import './style.css'
 
 const navigation = [
+  ['assessments','Assessments',FileBarChart2],
   ['projects','Projects',ClipboardList],
   ['dashboard','Overview',LayoutDashboard], ['trainers','Trainers',UsersRound], ['colleges','Colleges',Building2],
   ['departments','Departments',GraduationCap], ['batches','Batches',UsersRound], ['programmes','Programmes',BookOpen],
-  ['syllabus','Day-wise syllabus',CalendarDays], ['attendance','Attendance',Clock3], ['progress','Syllabus progress',Activity],
+  ['syllabus','Day-wise syllabus',CalendarDays], ['attendance','Attendance',Clock3], ['student-attendance','Student attendance',UsersRound], ['progress','Syllabus progress',Activity],
   ['reports','Daily reports',ClipboardList], ['feedback','Feedback',MessageSquare], ['summaries','College summaries',FileBarChart2]
 ]
 const storageKey = 'tfi.portal.token'
-const trainerTabs = new Set(['dashboard','projects','programmes','syllabus','attendance','reports','feedback'])
+const trainerTabs = new Set(['dashboard','assessments','projects','programmes','syllabus','attendance','student-attendance','reports','feedback'])
 const logo = <img src="/tfi-logo.png" alt="Techno Future India · Learn Today, Lead Tomorrow" />
 
 function Login({onLogin, notice}) {
@@ -169,6 +171,8 @@ function Records({tab, initialFilters, options, admin, token, revision, open, no
   return <section className="card records">
     <div className="records-head"><div><h1>{names[tab][0]}</h1><p>{names[tab][1]}</p></div>
       <div className="record-actions">
+        {!admin && tab === 'student-attendance' && <button className="button primary" onClick={() => open(studentAttendanceForm())}>
+          <Plus size={17}/>Record student count</button>}
         {options.isAdministrator && tab === 'reports' && <button className="button primary" onClick={() => open(taughtForm(options,true))}>
           <Plus size={17}/>Add previous training record</button>}
         {!admin && tab === 'reports' && <button className="button primary" onClick={() => navigate('syllabus')}>
@@ -182,7 +186,7 @@ function Records({tab, initialFilters, options, admin, token, revision, open, no
         {add && <button className="button primary" onClick={() => open(catalogForm(tab,null,options,admin))}><Plus size={17}/>{add}</button>}
       </div></div>
     {!admin && tab === 'attendance' && <AttendanceControls {...{token,revision,refresh}}/>}
-    <Filters value={filters} change={change} definitions={definitions} options={options}/>
+    <Filters search={tab !== 'student-attendance'} value={filters} change={change} definitions={definitions} options={options}/>
     {tab === 'attendance' && (filters.college || filters.programme) && <p className="filter-note">Attendance matches trainers and dates covered by the selected programme assignments.</p>}
     {tab === 'summaries' && <p className="filter-note">Planned counts include a syllabus day for each assigned trainer. Participation counts add daily attendance and can include the same student across days.</p>}
     {loading && <Loading/>}
@@ -290,6 +294,18 @@ function Projects({options,admin,token,revision}) {
   </section>
 }
 
+function AssessmentTab({options,admin,token,revision,notify}) {
+  const [page,setPage] = useState(1)
+  const [version,setVersion] = useState(0)
+  const result = useRemote('/assessments?page=' + page, token, revision + version)
+  function saved() {
+    setPage(1)
+    setVersion(v => v + 1)
+    notify('Assessment submitted.')
+  }
+  return <Assessments {...{options,admin,token,result,setPage,saved}}/>
+}
+
 function Overview({options, admin, token, user, revision, open, navigate}) {
   const [filters,setFilters] = useState({})
   const {data,error,loading} = useRemote('/dashboard' + queryString(filters), token, revision)
@@ -371,7 +387,8 @@ function Portal({token,user,onExit}) {
     notify(definition.success ?? 'Changes saved.')
   }
   const userInitials = user.name.split(/\s+/).slice(0,2).map(x => x[0]).join('').toUpperCase()
-  const available = navigation.filter(([key]) => allowed(key))
+  const canAssess = user.role === 'admin' || (!admin && options.data?.assessmentProgrammes?.length > 0)
+  const available = navigation.filter(([key]) => allowed(key) && (key !== 'assessments' || canAssess))
   const navGroup = (label, keys) => {
     const items = available.filter(([key]) => keys.includes(key))
     return items.length > 0 && <div className="nav-group"><div className="nav-label">{label}</div>{items.map(([key,text,Icon]) =>
@@ -386,8 +403,8 @@ function Portal({token,user,onExit}) {
       <button className="brand" onClick={() => navigate('dashboard')}>{logo}</button>
       <nav aria-label="Portal navigation">
         {navGroup('Workspace',['dashboard','projects'])}
-        {navGroup('Training management',['trainers','colleges','departments','batches','programmes','syllabus'])}
-        {navGroup('Monitoring',['attendance','progress','reports','feedback','summaries'])}
+        {navGroup('Training management',['trainers','colleges','departments','batches','programmes','syllabus','assessments'])}
+        {navGroup('Monitoring',['attendance','student-attendance','progress','reports','feedback','summaries'])}
       </nav>
       <div className="side-footer"><span>TFI workspace</span><small>Techno Future India</small></div>
     </aside>
@@ -430,6 +447,9 @@ function Portal({token,user,onExit}) {
         {options.error && <ErrorText message={options.error}/>}
         {options.data && (tab === 'dashboard'
           ? <Overview {...{options:options.data,admin,token,user,revision,open:setModal,navigate}}/>
+          : tab === 'assessments' ? canAssess
+            ? <AssessmentTab {...{options:options.data,admin,token,revision,notify}}/>
+            : <ErrorText message="Assessments are unavailable for your current assignments."/>
           : tab === 'projects' ? <Projects {...{options:options.data,admin,token,revision}}/>
           : <Records key={tab} initialFilters={tab === 'syllabus' ? savedBatch : null} {...{tab,options:options.data,admin,token,revision,open:setModal,notify,navigate,refresh}}/>)}
         <footer className="page-footer"><span>Techno Future India</span><span>Learn Today, Lead Tomorrow</span></footer>

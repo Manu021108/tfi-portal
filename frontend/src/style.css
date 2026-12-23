@@ -287,3 +287,18 @@ dd { overflow-wrap: anywhere; white-space: pre-wrap; }
   .filters label.search { width: 100%; }
   .page-footer { font-size: 10px; }
 }
+
+.exam-form > fieldset, .exam-section, .exam-report { display: grid; gap: 14px; min-width: 0; }
+.exam-form > fieldset { border: 0; margin: 0; padding: 0; }
+.exam-section { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 0; }
+.exam-section legend { color: var(--red); padding: 0 6px; }
+.exam-section h3, .exam-report h3 { font-size: 14px; }
+.exam-report p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.exam-student, .exam-pair { display: grid; align-items: end; gap: 10px; grid-template-columns: 2fr 1.3fr 1fr auto; }
+.exam-pair { grid-template-columns: 1fr 1fr; }
+.exam-form label, .exam-form input, .exam-form select { min-width: 0; }
+@media (max-width: 620px) {
+  .exam-student { grid-template-columns: 1fr 1fr auto; }
+  .exam-student label:first-child { grid-column: 1 / -1; }
+  .exam-pair { grid-template-columns: 1fr; }
+}

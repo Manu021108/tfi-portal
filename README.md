@@ -110,3 +110,9 @@ The tests seed a generated `tfi_test_*` database and remove its collections afte
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seed only | Initial production administrator account |
 | `TEST_MONGODB_URI` | Tests | Disposable MongoDB integration test server |
 | `VITE_API_URL` | Frontend | Public API origin, including `https://` on production; empty for same origin |
+
+### Assessments
+
+Trainers assigned to **Data Structures and Algorithms-JAVA CSE 2026-27** can open **Training management > Assessments** after refreshing the portal. Select **Add assessment**, enter the exam name, date, maximum marks, topics and questions, then select one or more batches. For each selected batch, enter a final report and one to ten students with marks and optional roll numbers. Enter the top students only. The portal sorts submitted scores within each section.
+
+Trainers can view their own submissions while assigned. Administrators have read-only access to all submissions. Programme eligibility uses the programme name, ignoring case and spacing around hyphens.

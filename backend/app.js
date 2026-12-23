@@ -17,6 +17,7 @@ export function createApp({secret, origins = [], trustProxy = 0, frontendDirecto
     origin: (origin, callback) => callback(null, !origin || origins.includes(origin)),
     methods: ['GET','POST','PUT','PATCH'], allowedHeaders: ['Content-Type','Authorization']
   }))
+  app.use('/api/assessments', express.json({limit:'2mb'}))
   const parseJson = express.json({limit: '64kb'})
   app.use((req, res, next) => req.method === 'POST' && /^\/api\/syllabus\/import\/?$/i.test(req.path)
     ? next() : parseJson(req, res, next))
